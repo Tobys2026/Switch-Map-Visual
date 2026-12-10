@@ -32,6 +32,8 @@ public class MainViewModel : ViewModelBase
     private bool _isPasswordRequired;
     private string _credentialInput = "";
     private bool _anyPortConnected;
+    private int _promptRetries;
+    private const int MaxPromptRetries = 5;
     private CancellationTokenSource? _pollingCancellation;
 
     private static readonly Regex SyslogLinkRegex = new Regex(
@@ -257,6 +259,7 @@ public class MainViewModel : ViewModelBase
         if (string.IsNullOrEmpty(SelectedComPort)) return;
 
         StopPolling();
+        _promptRetries = 0;
         IsConnected = false;
         AnyPortConnected = false;
         _switchBaseMac = "";
@@ -343,6 +346,7 @@ public class MainViewModel : ViewModelBase
             string rawHostname = lastLine.Substring(0, lastLine.Length - terminator.Length).Trim();
             _switchHostname = Regex.Replace(rawHostname, @"\([^)]*\)", "").Trim();
 
+            _promptRetries = 0;
             IsConnected = true;
             StatusMessage = "Connected successfully. Fetching switch configuration...";
             Task.Run(async () => await FetchSwitchDataAsync());
@@ -353,20 +357,41 @@ public class MainViewModel : ViewModelBase
             StatusMessage = "Entering privileged mode (enable)...";
             Task.Run(async () =>
             {
-                string enableOutput = await _consoleService.ExecuteCommandAsync(
-                    _selectedSwitchProfile.EnableCommand);
-                App.Current?.Dispatcher?.Invoke(() => AnalyzePrompt(enableOutput));
+                try
+                {
+                    string enableOutput = await _consoleService.ExecuteCommandAsync(
+                        _selectedSwitchProfile.EnableCommand);
+                    App.Current?.Dispatcher?.Invoke(() => AnalyzePrompt(enableOutput));
+                }
+                catch (Exception ex)
+                {
+                    App.Current?.Dispatcher?.Invoke(() => StatusMessage = $"Connection lost: {ex.Message}");
+                }
             });
         }
         else
         {
-            // Try sending another enter to force a prompt
-            StatusMessage = "Waiting for switch prompt...";
+            // Try sending another enter to force a prompt, but give up after a few attempts
+            if (++_promptRetries > MaxPromptRetries)
+            {
+                _promptRetries = 0;
+                StatusMessage = "No switch prompt received. Check the COM port, cable and baud rate, then reconnect.";
+                return;
+            }
+
+            StatusMessage = $"Waiting for switch prompt... (attempt {_promptRetries}/{MaxPromptRetries})";
             Task.Run(async () =>
             {
-                await Task.Delay(1000);
-                string newOutput = await _consoleService.ExecuteCommandAsync("");
-                App.Current?.Dispatcher?.Invoke(() => AnalyzePrompt(newOutput));
+                try
+                {
+                    await Task.Delay(1000);
+                    string newOutput = await _consoleService.ExecuteCommandAsync("");
+                    App.Current?.Dispatcher?.Invoke(() => AnalyzePrompt(newOutput));
+                }
+                catch (Exception ex)
+                {
+                    App.Current?.Dispatcher?.Invoke(() => StatusMessage = $"Connection lost: {ex.Message}");
+                }
             });
         }
     }

@@ -160,8 +160,7 @@ public class SerialConsoleService : ISwitchConnectionService, IDisposable
             }
 
             if (trimmedOutput.EndsWith("--More--", StringComparison.OrdinalIgnoreCase) ||
-                trimmedOutput.EndsWith("- More -", StringComparison.OrdinalIgnoreCase) ||
-                trimmedOutput.EndsWith("more", StringComparison.OrdinalIgnoreCase))
+                trimmedOutput.EndsWith("- More -", StringComparison.OrdinalIgnoreCase))
             {
                 if (_serialPort != null && _serialPort.IsOpen)
                 {
@@ -219,9 +218,10 @@ public class SerialConsoleService : ISwitchConnectionService, IDisposable
     {
         if (_serialPort != null)
         {
+            // Detach first so a port that closed itself (e.g. unplugged USB adapter) never keeps the handler
+            _serialPort.DataReceived -= SerialPort_DataReceived;
             if (_serialPort.IsOpen)
             {
-                _serialPort.DataReceived -= SerialPort_DataReceived;
                 _serialPort.Close();
             }
             _serialPort.Dispose();

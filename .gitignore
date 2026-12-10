@@ -1,2 +1,19 @@
-*/bin/
-*/obj/
+# Build output
+bin/
+obj/
+publish/
+artifacts/
+
+# IDE / user files
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.userprefs
+
+# Misc
+*.log
+*.zip
+Thumbs.db
+.DS_Store
