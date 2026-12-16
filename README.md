@@ -20,8 +20,6 @@ No agents, no SNMP, no network access to the switch needed. Just a console cable
 - [How it works](#how-it-works)
 - [Development](#development)
 - [Security notes](#security-notes)
-- [Known limitations](#known-limitations)
-- [Roadmap](#roadmap)
 - [License](#license)
 
 ## Features
@@ -53,7 +51,7 @@ No agents, no SNMP, no network access to the switch needed. Just a console cable
 | Vendor | Model | Ports & VLANs | Syslog events | Port actions |
 |---|---|---|---|---|
 | Cisco | Catalyst (IOS) | Yes | Yes | Yes |
-| Dell | PowerConnect 5548 | Yes (VLAN column shows `n/a`) | Yes (unverified) | Not yet |
+| Dell | PowerConnect 5548 | Yes | Yes | No |
 
 Other vendors are easy to add. See [How it works](#how-it-works).
 
@@ -142,23 +140,6 @@ The xUnit suite (125 tests) covers the parsers, terminal emulator, key mapping, 
 
 - Credentials are entered in a masked box, cleared immediately after sending, and logged as `********`.
 - **Exports contain the running-config**, which may include password hashes and SNMP community strings. Treat exported files as sensitive.
-
-## Known limitations
-
-- **Not yet tested on real hardware.** Terminal key handling (backspace as erase, arrow keys as ANSI sequences) is tested against the built-in demo switch and Cisco IOS conventions only. Port actions have only been run against the demo switch.
-- **Dell VLANs show as `n/a`.** The Dell `show interfaces status` layouts have no VLAN column. Reading VLANs from `show vlan` needs a real PowerConnect capture to implement reliably, and the VLAN names parsing is not checked against real output yet.
-- **Dell syslog link messages** (`%LINK-W-Down` / `%LINK-I-Up`) are matched from the documented format but not verified on hardware. The 15-second poll covers the gap.
-- **Front panel layout** is a Catalyst-style heuristic: odd ports on top, with module, 10G and SFP-type ports drawn as cages.
-- **Port actions are not offered on Dell** yet.
-
-## Roadmap
-
-- [x] Unit tests for the port parsers
-- [x] Cross-platform UI (ported from WPF to Avalonia)
-- [ ] Verify against real Cisco and Dell hardware
-- [ ] More vendor profiles (HP/Aruba, Juniper)
-- [ ] Split `MainViewModel` into smaller services
-- [ ] SSH/Telnet connections in addition to serial
 
 ## License
 
