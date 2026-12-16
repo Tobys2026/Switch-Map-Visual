@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Switch Map Visual – Workbench (clickable mockup)</title>
+<style>
+:root{--bg:#181a1f;--panel:#1f2228;--panel2:#1a1d22;--line:#33373f;--text:#d8dbe0;--mut:#8a909b;--dim:#5d636e;
+--acc:#5b9bd5;--grn:#4caf7a;--amb:#d9a441;--red:#e0605a;--tile:#2a2e36;--term:#121417}
+*{box-sizing:border-box}
+body{margin:0;background:#0e0f12;color:var(--text);font:13px system-ui,sans-serif}
+.mono,.term,input.t{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace}
+.hint{padding:12px 24px;color:var(--mut);border-bottom:1px solid #26292f}.hint b{color:var(--text)}
+.stage{padding:18px 24px}
+.frame{width:1240px;height:760px;background:var(--bg);border:1px solid #2d3138;border-radius:4px;padding:10px;display:grid;grid-template-columns:158px 1fr;gap:8px;overflow:hidden;position:relative}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:3px;min-width:0;min-height:0;overflow:hidden;position:relative}
+.pad{padding:10px}
+.lab{color:var(--mut);font-size:11px}.sec{color:var(--mut);font-size:11px;font-weight:600;letter-spacing:.03em}
+.btn{background:#2a2e36;border:1px solid #3f444e;border-radius:3px;padding:4px 10px;font:inherit;font-size:11px;color:var(--text);cursor:pointer;display:inline-block}
+.btn:hover{background:#343942;border-color:#505763}.btn.p{background:#2f6fa8;border-color:#3a80bd;color:#fff}.btn.p:hover{background:#3a80bd}
+.btn.d:hover{border-color:var(--red)}
+.inp,select.inp,input.inp{background:#14161a;border:1px solid #3a3f48;border-radius:3px;padding:5px 8px;color:var(--text);font:inherit;font-size:12px;outline:none}
+.inp:focus{border-color:var(--acc)}
+/* sidebar */
+.side{display:flex;flex-direction:column;padding-top:6px}
+.side .host{padding:8px 12px 12px;font-weight:600;font-size:14px}
+.side a{display:flex;gap:10px;align-items:center;padding:9px 12px;color:var(--mut);cursor:pointer;border-left:3px solid transparent;user-select:none}
+.side a:hover{color:var(--text);background:#23262d}.side a.on{color:#fff;background:#243a50;border-left-color:var(--acc)}
+.side a .n{margin-left:auto;background:#3a2220;color:#f0908b;border-radius:8px;padding:0 6px;font-size:10px}
+.side .sp{flex:1}
+/* faceplate */
+.fp{display:flex;gap:14px;align-items:center;padding:8px 12px}
+.fp .id{width:128px}
+.tiles{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);gap:4px;width:max-content}
+.t{width:40px;height:46px;border:1px solid #3f444e;border-radius:2px;background:var(--tile);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:4px 0 3px;cursor:pointer}
+.t:hover{border-color:var(--mut)}
+.t i{display:block;width:32px;height:3px;background:#4a505b}.t b{font:600 12px "DejaVu Sans Mono",monospace;color:var(--mut)}
+.t s{font:9px "DejaVu Sans Mono",monospace;color:var(--mut);text-decoration:none;min-height:11px}
+.t.up{background:#1f3a2d;border-color:#3b7c59}.t.up i{background:var(--grn)}.t.up b{color:#e6e8ec}.t.up s{color:#9bd4b5}
+.t.off{border-color:#6b5a33}.t.off i{background:var(--amb)}.t.off s{color:var(--amb)}
+.t.err{background:#3a2220;border-color:#a8463f}.t.err i{background:var(--red)}.t.err b{color:#e6e8ec}.t.err s{color:#f0908b}
+.t.loop{background:#3a3020;border-color:#a88334}.t.loop i{background:var(--amb)}.t.loop s{color:#e8bf6a}
+.t.sel{border:2px solid var(--acc)}
+.fp.mini .t{width:24px;height:26px;padding:3px 0}.fp.mini .t b{font-size:9px}.fp.mini .t s{display:none}.fp.mini .t i{width:16px;height:2px}
+.fp .legend{margin-left:auto;display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--mut);align-items:flex-end}
+.fp .tog{cursor:pointer;color:var(--mut);padding:2px 6px}
+/* tables */
+table{border-collapse:collapse;width:100%}
+th{color:var(--mut);font-size:11px;font-weight:600;text-align:left;padding:4px 8px;border:1px solid var(--line);border-width:1px 0;background:var(--panel2);white-space:nowrap;cursor:pointer;user-select:none;position:sticky;top:0}
+th:hover{color:var(--text)}
+td{padding:2px 8px;height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+tbody tr{cursor:pointer}tbody tr:hover td{background:#262a31}tr.sel td{background:#243a50!important}
+.g{color:var(--grn)}.a{color:var(--amb)}.r{color:var(--red)}.m{color:var(--mut)}.bl{color:var(--acc)}
+.scroll{overflow:auto;height:100%}
+.kv{display:grid;grid-template-columns:78px 1fr;gap:7px 0;font-size:12px}
+.badge{border:1px solid #4a505b;border-radius:2px;padding:1px 8px;font-size:11px}
+/* terminal */
+.term{background:var(--term);font-size:12px;line-height:1.38;color:#c5c9d0;padding:8px 10px;white-space:pre-wrap;word-break:break-all;overflow:auto;height:100%;cursor:text}
+.term .row{display:flex}.term input{flex:1;background:transparent;border:0;outline:0;color:#c5c9d0;font:inherit;caret-color:#e6eaee;padding:0}
+.ctx{display:flex;gap:10px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.ev{display:flex;gap:12px;padding:4px 12px;font-size:12px;border-bottom:1px solid #23262c}.ev time{color:var(--mut);font-family:monospace}
+.status{display:flex;gap:16px;padding:5px 10px;font-size:11px;color:var(--mut);align-items:center}.status .mono{color:var(--text)}
+.chip{border:1px solid #3f444e;border-radius:3px;padding:2px 8px;font-size:11px;color:var(--acc);cursor:pointer}
+.toast{position:absolute;left:50%;bottom:54px;transform:translateX(-50%);background:#243a50;border:1px solid var(--acc);color:#cfe3f6;padding:7px 14px;border-radius:3px;font-size:12px;opacity:0;transition:opacity .2s;pointer-events:none}.toast.on{opacity:1}
+.page{display:none;min-height:0;height:100%}.page.on{display:block}
+label.ck{display:flex;gap:8px;align-items:center;padding:3px 0}
+.fld{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+</style></head><body>
+<div class="hint"><b>Clickable mockup · Workbench layout.</b> Click the sidebar pages, click ports on the faceplate (it stays on every page), type in the Terminal (try <span class="mono">?</span>, <span class="mono">show vlan brief</span>, ↑ for history), click a VLAN to filter the table, use "Shut down" on the selected port and watch the faceplate and Events.</div>
+<div class="stage"><div class="frame" id="app"></div></div>
+<script>
+// ---------- data ----------
+const NAMES={1:'uplink to core',3:'reception pc',5:'printer',7:'ap-lobby'},VLN={'1':'default','10':'staff','20':'printers','30':'voice'};
+const P=[];for(let i=1;i<=24;i++){const st=[1,3,5,7,9].includes(i)?'up':i==13?'err':[15,16].includes(i)?'off':i==12?'loop':'down';
+ P.push({n:i,port:'Gi1/0/'+i,name:NAMES[i]||'',st,vlan:i==1?'trunk':({3:'10',5:'20',7:'30'}[i]||'1'),mac:{3:'00aa.bb11.2233',5:'0014.2201.2345',7:'00aa.bb11.2234',9:'00aa.bb11.2299'}[i]||''});}
+const SW={up:'up',down:'down',off:'admin down',err:'err-disabled',loop:'loopback'},COL={up:'g',down:'m',off:'a',err:'r',loop:'a'},GL={up:'●',down:'○',off:'◌',err:'▲',loop:'◆'};
+const vname=p=>p.vlan=='trunk'?'':(VLN[p.vlan]||'');
+const spd=p=>p.st=='up'?'1G':'';
+const lab=p=>p.st=='err'?'ERR':p.st=='loop'?'LOOP':p.st=='off'?'OFF':spd(p);
+const order=[...Array(12).keys()].flatMap(k=>[P[2*k],P[2*k+1]]);
+const now=()=>{const d=new Date();return d.toTimeString().slice(0,8)};
+const S={page:'ports',sel:5,filter:'',mode:'All',vlan:null,sort:['n',1],mini:false,connected:true,
+ events:[{t:'14:02:11',c:'a',x:'Gi1/0/5 link down'},{t:'14:01:58',c:'r',x:'Gi1/0/13 up → err-disabled'},{t:'14:01:40',c:'a',x:'Gi1/0/12 loopback detected'},{t:'14:01:02',c:'',x:'Console connected: /dev/ttyUSB0 @ 9600, host DemoSwitch'}],
+ term:[],hist:[],hi:0,mode2:'exec',host:'DemoSwitch'};
+S.events[0].x='Gi1/0/5 link down';S.events.shift(); // keep list realistic: starts without the Gi1/0/5 line
+const prompt=()=>S.host+({exec:'#',cfg:'(config)#',if:'(config-if)#'}[S.mode2]);
+S.term=['DemoSwitch#show version','Cisco IOS Software, Demo','Base ethernet MAC Address       : 00:AA:BB:CC:DD:EE',''];
+const sel=()=>P.find(p=>p.n==S.sel);
+function addEv(c,x){S.events.unshift({t:now(),c,x})}
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),1800)}
+
+// ---------- pieces ----------
+function faceplate(){return `<div class="panel fp ${S.mini?'mini':''}"><div class="id"><div class="mono" style="font-weight:600;font-size:15px">DemoSwitch</div><div class="lab">Cisco Catalyst</div></div>
+ <div class="tiles">${order.map(p=>`<div class="t ${p.st} ${p.n==S.sel?'sel':''}" data-port="${p.n}" title="${p.port} · ${SW[p.st]}"><i></i><b>${p.n}</b><s>${lab(p)}</s></div>`).join('')}</div>
+ <div class="legend"><span><span class="g">▬</span> up · <span class="m">▬</span> down · <span class="a">▬</span> OFF · <span class="r">▬</span> ERR · <span class="a">▬</span> LOOP</span><span class="tog" data-act="mini">${S.mini?'▾ larger':'▴ compact'}</span></div></div>`}
+function details(p){return `<div class="pad"><div style="display:flex;justify-content:space-between;align-items:center"><span class="mono" style="font-size:18px;font-weight:600">${p.port}</span><span class="badge ${COL[p.st]}">${SW[p.st]}</span></div>
+ <div class="lab" style="margin:2px 0 10px">10/100/1000BaseTX</div><div class="kv"><span class="m">Description</span><span>${p.name||'–'}</span><span class="m">VLAN</span><span class="mono">${p.vlan=='trunk'?'trunk':p.vlan+' · '+vname(p)}</span><span class="m">Speed</span><span class="mono">${p.st=='up'?'a-1000':'auto'}</span><span class="m">Duplex</span><span class="mono">${p.st=='up'?'a-full':'auto'}</span></div>
+ <div style="display:flex;justify-content:space-between;margin:14px 0 4px"><span class="sec">LEARNED MACS</span>${p.mac?'<span class="btn" data-act="copy">Copy</span>':''}</div><div class="mono">${p.mac||'none learned'}</div>
+ <div style="margin-top:14px;display:flex;gap:6px;flex-wrap:wrap"><span class="btn" data-act="copy">Copy port summary</span><span class="btn d" data-act="toggle">${p.st=='off'?'Enable port':'Shut down port'}</span><span class="btn" data-act="toterm">Open in terminal</span></div></div>`}
+function visible(){let L=P.filter(p=>{
+  if(S.vlan&&(p.vlan!=S.vlan))return false;
+  if(S.mode=='Up'&&p.st!='up')return false;if(S.mode=='Down'&&p.st!='down')return false;if(S.mode=='Faults'&&!['err','loop'].includes(p.st))return false;if(S.mode=='Disabled'&&p.st!='off')return false;
+  const f=S.filter.toLowerCase().trim();if(!f)return true;const mac=p.mac.replace(/[^0-9a-f]/g,'');const fm=f.replace(/[^0-9a-f]/g,'');
+  return p.port.toLowerCase().includes(f)||p.name.toLowerCase().includes(f)||p.vlan==f||vname(p).toLowerCase().includes(f)||(fm.length>=2&&mac.includes(fm))});
+ const [k,d]=S.sort;L=[...L].sort((a,b)=>{let x=a[k],y=b[k];if(k=='st'){x=SW[a.st];y=SW[b.st]}if(k=='vlan'){x=+a.vlan||9999;y=+b.vlan||9999}return (x>y?1:x<y?-1:0)*d});return L}
+const arrow=k=>S.sort[0]==k?(S.sort[1]>0?' ▲':' ▼'):'';
+
+// ---------- pages ----------
+const pages={
+ports(){const L=visible(),p=sel();
+ return `<div style="display:grid;grid-template-columns:1fr 310px;gap:8px;height:100%;min-height:0"><div class="panel" style="display:grid;grid-template-rows:auto 1fr;min-height:0">
+ <div class="pad" style="display:flex;gap:8px;align-items:center"><input class="inp" id="flt" style="flex:1" placeholder="Filter by port, description, VLAN id or name, or MAC   ( / )" value="${S.filter}">
+  ${S.vlan?`<span class="chip" data-act="clrvlan">VLAN ${S.vlan} · ${VLN[S.vlan]||''} ✕</span>`:''}
+  <select class="inp" id="mode">${['All','Up','Down','Faults','Disabled'].map(m=>`<option ${m==S.mode?'selected':''}>${m}</option>`).join('')}</select>
+  <span class="lab">${L.length==24?'':'showing '+L.length+' of 24'}</span><span class="btn" data-act="copytable">Copy table</span></div>
+ <div class="scroll"><table><thead><tr><th></th><th data-sort="n">Port${arrow('n')}</th><th data-sort="name">Description${arrow('name')}</th><th data-sort="vlan">VLAN${arrow('vlan')}</th><th>VLAN name</th><th>Speed</th><th>MACs</th><th data-sort="st">State${arrow('st')}</th></tr></thead><tbody>
+ ${L.map(q=>`<tr class="${q.n==S.sel?'sel':''}" data-port="${q.n}"><td class="${COL[q.st]}">${GL[q.st]}</td><td class="mono">${q.port}</td><td>${q.name}</td><td class="mono ${q.vlan=='trunk'?'bl':''}">${q.vlan}</td><td>${vname(q)}</td><td class="mono">${spd(q)}</td><td class="mono">${q.mac?1:''}</td><td class="${COL[q.st]}">${SW[q.st]}</td></tr>`).join('')}</tbody></table></div></div>
+ <div class="panel">${details(p)}</div></div>`},
+terminal(){const p=sel();
+ return `<div class="panel" style="display:grid;grid-template-rows:auto 1fr;height:100%;min-height:0">
+ <div class="ctx"><span class="lab">Selected</span><span class="mono" style="font-weight:600">${p.port}</span><span class="${COL[p.st]}">${SW[p.st]}</span><span class="m">${p.vlan=='trunk'?'trunk':'VLAN '+p.vlan+' · '+vname(p)}</span><span class="m">${p.name}</span>
+  <span style="flex:1"></span><span class="btn" data-run="show interfaces ${p.port}">show interface</span><span class="btn" data-run="show mac address-table interface ${p.port}">show mac</span><span class="btn d" data-act="toggle">${p.st=='off'?'no shutdown':'shutdown'}</span><span class="btn" data-act="clearterm">Clear</span><span class="btn" data-act="copyterm">Copy all</span></div>
+ <div class="term" id="term">${S.term.map(l=>l.replace(/</g,'&lt;')).join('\n')}${S.term.length?'\n':''}<span class="row"><span>${prompt()}</span><input id="cmd" autocomplete="off" spellcheck="false"></span></div></div>`},
+vlans(){const cnt={};P.forEach(p=>{if(p.vlan!='trunk')cnt[p.vlan]=(cnt[p.vlan]||0)+1});
+ return `<div class="panel" style="height:100%"><div class="pad lab">VLAN names as configured on the switch. Click one to see its ports on the Ports page.</div><table><thead><tr><th>VLAN</th><th>Name</th><th>Ports</th><th>State</th></tr></thead><tbody>
+ ${Object.keys(VLN).map(id=>`<tr data-vlan="${id}"><td class="mono">${id}</td><td>${VLN[id]}</td><td class="mono">${cnt[id]||''}</td><td class="g">active</td></tr>`).join('')}
+ <tr><td class="mono m">1002</td><td class="m">fddi-default</td><td></td><td class="m">act/unsup</td></tr></tbody></table></div>`},
+events(){return `<div class="panel" style="height:100%;display:grid;grid-template-rows:auto 1fr"><div class="pad" style="display:flex;justify-content:space-between"><span class="lab">Link changes, faults and connection events since the app started (newest first)</span><span class="btn" data-act="clrev">Clear</span></div>
+ <div class="scroll">${S.events.map(e=>`<div class="ev"><time>${e.t}</time><span class="${e.c}">${e.x}</span></div>`).join('')||'<div class="pad m">No events yet. Shut a port down to see one.</div>'}</div></div>`},
+export(){const cmds=['show version','show running-config','show mac address-table','show arp','show cdp neighbors detail','show interfaces status','show interfaces counters','show vlan brief','show spanning-tree','show logging'];
+ return `<div class="panel pad" style="height:100%"><div style="display:grid;grid-template-columns:1fr 1fr;gap:30px"><div><div class="sec" style="margin-bottom:8px">INCLUDE</div>${cmds.map((c,i)=>`<label class="ck"><input type="checkbox" ${i<7?'checked':''}> <span class="mono">${c}</span></label>`).join('')}</div>
+ <div><div class="sec" style="margin-bottom:8px">FORMAT</div><label class="ck"><input type="radio" name="f" checked> Text report (.txt)</label><label class="ck"><input type="radio" name="f"> JSON (.json)</label><label class="ck"><input type="checkbox" checked> Include the port table</label>
+ <p class="lab" style="max-width:340px;line-height:1.5">Runs each command on the switch (hidden from the terminal) and saves everything to one file. At 9600 baud a full running-config can take a minute or two.</p><span class="btn p" data-act="export" style="padding:7px 16px">Export…</span></div></div></div>`},
+connection(){return `<div class="panel pad" style="height:100%"><div style="max-width:420px"><div class="fld"><span class="lab">Platform</span><select class="inp"><option>Cisco Catalyst</option><option>Dell PowerConnect 5548</option></select></div>
+ <div class="fld"><span class="lab">Serial port</span><select class="inp"><option>/dev/ttyUSB0</option><option>/dev/ttyACM0</option></select></div>
+ <div class="fld"><span class="lab">Baud</span><input class="inp mono" value="9600" style="width:90px"></div><label class="ck"><input type="checkbox" checked> Auto-connect when a port is selected</label><label class="ck"><input type="checkbox"> Show the app's own polling in the terminal (debug)</label>
+ <div style="margin-top:14px"><span class="btn ${S.connected?'':'p'}" data-act="conn" style="padding:7px 16px">${S.connected?'Disconnect':'Connect'}</span></div>
+ <p class="lab" style="line-height:1.5;margin-top:14px">Status: ${S.connected?'connected to /dev/ttyUSB0 at 9600 8N1':'not connected'}</p></div></div>`}
+};
+const NAV=[['ports','▦','Ports'],['terminal','▭','Terminal'],['vlans','◧','VLANs'],['events','≡','Events'],['export','⇩','Export'],['connection','⚙','Connection']];
+const nFault=()=>P.filter(p=>['err','loop'].includes(p.st)).length;
+
+function render(){const up=P.filter(p=>p.st=='up').length,dn=P.filter(p=>p.st=='down').length,of=P.filter(p=>p.st=='off').length;
+ const keepCmd=document.getElementById('cmd')?.value||'';
+ document.getElementById('app').innerHTML=`<div class="panel side"><div class="host mono">DemoSwitch<div class="lab" style="font-weight:400;font-family:system-ui">${S.connected?'<span class="g">●</span> connected':'<span class="m">○</span> not connected'}</div></div>
+ ${NAV.map(([k,i,t])=>`<a data-page="${k}" class="${S.page==k?'on':''}"><span>${i}</span>${t}${k=='events'&&S.events.length?`<span class="n">${S.events.length}</span>`:''}</a>`).join('').replace(/(<a data-page="connection")/,'<span class="sp" style="flex:1"></span>$1')}</div>
+ <div style="display:grid;grid-template-rows:auto 1fr auto;gap:8px;min-height:0">${faceplate()}<div class="page on">${pages[S.page]()}</div>
+ <div class="panel"><div class="status"><span>${S.connected?'Success. Loaded 24 ports and 4 MACs at 14:02:15.':'Console disconnected. Check the cable, then press Connect to resume.'}</span><span style="flex:1"></span><span class="mono">24 ports · ${up} up · ${dn} down${of?' · '+of+' admin down':''}${nFault()?' · '+nFault()+' fault':''}</span><span class="mono">${S.connected?'Polled 4 s ago':'–'}</span><span class="mono">/dev/ttyUSB0 · 9600 8N1</span></div></div></div><div class="toast" id="toast"></div>`;
+ if(S.page=='terminal'){const t=document.getElementById('term'),c=document.getElementById('cmd');c.value=keepCmd;t.scrollTop=t.scrollHeight;c.focus()}
+ location.hash=S.page}
+
+// ---------- fake CLI ----------
+const OUT={'show version':'Cisco IOS Software, Demo\nBase ethernet MAC Address       : 00:AA:BB:CC:DD:EE',
+ 'show vlan brief':'VLAN Name                             Status    Ports\n---- -------------------------------- --------- ----------------\n'+Object.keys(VLN).map(id=>id.padEnd(4)+' '+VLN[id].padEnd(32)+' active    '+P.filter(p=>p.vlan==id).map(p=>p.port).slice(0,3).join(', ')).join('\n'),
+ 'show interfaces status':null};
+function runCmd(raw){const c=raw.trim();S.term.push(prompt()+raw);if(!c){return}S.hist.push(c);S.hi=S.hist.length;const l=c.toLowerCase();
+ if(l=='clear'||l=='cls'){S.term=[];return}
+ if(l=='?'){S.term.push(S.mode2=='exec'?'Exec commands:\n  configure  Enter configuration mode\n  show       Show running system information':'  interface  Select an interface\n  end        Exit configuration mode');return}
+ if(S.mode2=='exec'){
+  if(l.startsWith('conf')){S.mode2='cfg';S.term.push('Enter configuration commands, one per line.  End with CNTL/Z.');return}
+  if(l.startsWith('sh')){if(OUT[l]!==undefined&&OUT[l]!==null){S.term.push(OUT[l]);return}
+   if(/^sh\w*\s+int\w*\s+status/.test(l)){S.term.push('Port      Name               Status       Vlan       Duplex  Speed\n'+P.slice(0,8).map(p=>p.port.padEnd(9)+' '+p.name.padEnd(18)+' '+({up:'connected',down:'notconnect',off:'disabled',err:'err-disabled',loop:'connected'}[p.st]).padEnd(12)+' '+p.vlan.padEnd(10)+' '+(p.st=='up'?'a-full  a-1000':'auto    auto')).join('\n')+'\n…');return}
+   const m=l.match(/int\w*\s+(gi\S+)/);if(m){const p=P.find(q=>q.port.toLowerCase()==m[1]);if(p){S.term.push(`${p.port} is ${p.st=='up'?'up, line protocol is up':p.st=='off'?'administratively down, line protocol is down':'down, line protocol is down'} (${SW[p.st]})\n  Description: ${p.name||'(none)'}\n  ${p.st=='up'?'Full-duplex, 1000Mb/s':'Auto-duplex, Auto-speed'}`);return}}
+   if(/^sh\w*\s+mac/.test(l)){const m2=l.match(/(gi\S+)/);const q=m2&&P.find(x=>x.port.toLowerCase()==m2[1]);S.term.push((q?[q]:P.filter(x=>x.mac)).filter(x=>x.mac).map(x=>`  ${x.vlan.padStart(3)}    ${x.mac}    DYNAMIC     ${x.port}`).join('\n')||'');return}}
+  S.term.push("% Invalid input detected at '^' marker.");return}
+ if(l=='end'||l=='exit'&&S.mode2=='cfg'){S.mode2='exec';return}
+ if(l=='exit'){S.mode2='cfg';return}
+ if(S.mode2=='cfg'){const m=l.match(/^int\w*\s+gi\S*?(\d+)$/);if(m&&P[+m[1]-1]){S.cur=+m[1];S.mode2='if';return}S.term.push("% Invalid input detected at '^' marker.");return}
+ if(S.mode2=='if'){const p=P[S.cur-1];if(l=='shutdown'){setState(p,'off');return}if(l=='no shutdown'){setState(p,'down');return}if(l.startsWith('description ')){p.name=c.slice(12);return}S.term.push("% Invalid input detected at '^' marker.")}}
+function setState(p,st){p.st=st;addEv(st=='off'?'a':'g',`${p.port} ${st=='off'?'administratively down':'enabled'}`)}
+
+// ---------- events ----------
+const app=document.getElementById('app');
+app.addEventListener('click',e=>{const t=e.target.closest('[data-page],[data-port],[data-act],[data-sort],[data-vlan],[data-run]');if(!t)return;
+ if(t.dataset.page){S.page=t.dataset.page;return render()}
+ if(t.dataset.port){S.sel=+t.dataset.port;return render()}
+ if(t.dataset.sort){const k=t.dataset.sort;S.sort=S.sort[0]==k?[k,-S.sort[1]]:[k,1];return render()}
+ if(t.dataset.vlan){S.vlan=t.dataset.vlan;S.page='ports';return render()}
+ if(t.dataset.run){runCmd(t.dataset.run);return render()}
+ const a=t.dataset.act;const p=sel();
+ if(a=='mini'){S.mini=!S.mini}
+ else if(a=='clrvlan'){S.vlan=null}
+ else if(a=='copy'){toast('Copied (mockup)');return}
+ else if(a=='copytable'){toast('Table copied, tab-separated (mockup)');return}
+ else if(a=='copyterm'){toast('Terminal text copied (mockup)');return}
+ else if(a=='clearterm'){S.term=[]}
+ else if(a=='clrev'){S.events=[]}
+ else if(a=='toggle'){setState(p,p.st=='off'?'down':'off');toast(`${p.port} ${p.st=='off'?'shut down':'enabled'}. The map updated after the command ran.`)}
+ else if(a=='toterm'){S.page='terminal'}
+ else if(a=='conn'){S.connected=!S.connected;addEv(S.connected?'':'a',S.connected?'Console connected: /dev/ttyUSB0 @ 9600':'Console disconnected')}
+ else if(a=='export'){toast('Saved switch-export.txt (mockup)');return}
+ render()});
+app.addEventListener('input',e=>{if(e.target.id=='flt'){S.filter=e.target.value;const pos=e.target.selectionStart;render();const f=document.getElementById('flt');f.focus();f.setSelectionRange(pos,pos)}});
+app.addEventListener('change',e=>{if(e.target.id=='mode'){S.mode=e.target.value;render()}});
+app.addEventListener('keydown',e=>{if(e.target.id!='cmd')return;
+ if(e.key=='Enter'){runCmd(e.target.value);e.target.value='';render()}
+ else if(e.key=='ArrowUp'){e.preventDefault();S.hi=Math.max(0,S.hi-1);e.target.value=S.hist[S.hi]||''}
+ else if(e.key=='ArrowDown'){e.preventDefault();S.hi=Math.min(S.hist.length,S.hi+1);e.target.value=S.hist[S.hi]||''}
+ else if(e.key=='c'&&e.ctrlKey){S.term.push(prompt()+e.target.value+'^C');e.target.value='';render()}});
+app.addEventListener('mouseup',e=>{if(S.page=='terminal'&&e.target.closest('#term')&&!getSelection().toString())document.getElementById('cmd')?.focus()});
+document.addEventListener('keydown',e=>{if(e.key=='/'&&S.page=='ports'&&!/INPUT|SELECT/.test(document.activeElement.tagName)){e.preventDefault();document.getElementById('flt')?.focus()}});
+const h=location.hash.slice(1);if(pages[h])S.page=h;
+render();
+</script></body></html>

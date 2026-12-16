@@ -119,6 +119,8 @@ public class PortParser : IPortParser
     }
 
 
+    public Dictionary<string, string> ParseVlanNames(string vlanOutput) => VlanTableParser.ParseCisco(vlanOutput);
+
     public string NormalizePortName(string portName)
     {
         if (string.IsNullOrEmpty(portName))

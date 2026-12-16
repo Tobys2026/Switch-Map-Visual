@@ -7,18 +7,24 @@ namespace SwitchVisualMap.Services;
 
 public class DellPortParser : IPortParser
 {
+    // Link-state words the switch actually prints. Formats A and B are told apart from each other (and from the
+    // Cisco-like format) only by column count, so without pinning this field any row with the right number of
+    // words - e.g. a two-word port description - would be mis-parsed as one of them.
+    private const string LinkState =
+        @"(?:up|down|connected|notconnect|not-connected|disabled|err-disabled|errdisabled|suspended|inactive|not\s?present)";
+
     // Dell PowerConnect 5548 "show interfaces status" 9-column format (Format A):
     // Columns: Port, Type, Duplex, Speed, Neg, Flow Ctrl, Link State, Back Pres, Mdlx Mode
     // gi1/0/1   1G-Copper  --      --     --   --    Down       --     --
     private static readonly Regex PortLineRegexA = new Regex(
-        @"^\s*(?<port>(?:\d+/)?(?:gi|g|te|xg|fa|e|po|eth|ethernet)\s*\d+(?:/\d+)*)\s+(?<type>\S+)\s+(?<duplex>\S+)\s+(?<speed>\S+)\s+(?<autoneg>\S+)\s+(?<flowctrl>\S+)\s+(?<status>[a-zA-Z0-9-]+)\s+(?<backpres>\S+)\s+(?<mdlx>\S+)\s*$",
+        @"^\s*(?<port>(?:\d+/)?(?:gi|g|te|xg|fa|e|po|eth|ethernet)\s*\d+(?:/\d+)*)\s+(?<type>\S+)\s+(?<duplex>\S+)\s+(?<speed>\S+)\s+(?<autoneg>\S+)\s+(?<flowctrl>\S+)\s+(?<status>" + LinkState + @")\s+(?<backpres>\S+)\s+(?<mdlx>\S+)\s*$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     // Dell PowerConnect 5548 "show interfaces status" 7-column format (Format B):
     // Columns: Port, Description, Duplex, Speed, Neg, Link-State, Flow-Ctrl
     // gi1/0/1   Uplink to Core     Full   1000  Auto  Up         Off
     private static readonly Regex PortLineRegexB = new Regex(
-        @"^\s*(?<port>(?:\d+/)?(?:gi|g|te|xg|fa|e|po|eth|ethernet)\s*\d+(?:/\d+)*)\s+(?<desc>.*?)\s+(?<duplex>\S+)\s+(?<speed>\S+)\s+(?<autoneg>\S+)\s+(?<status>[a-zA-Z0-9-]+)\s+(?<flowctrl>\S+)\s*$",
+        @"^\s*(?<port>(?:\d+/)?(?:gi|g|te|xg|fa|e|po|eth|ethernet)\s*\d+(?:/\d+)*)\s+(?<desc>.*?)\s+(?<duplex>\S+)\s+(?<speed>\S+)\s+(?<autoneg>\S+)\s+(?<status>" + LinkState + @")\s+(?<flowctrl>\S+)\s*$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     // Dell "show interfaces status" alternate format (more Cisco-like on some firmware):
@@ -47,6 +53,12 @@ public class DellPortParser : IPortParser
         @"^(?:(?<unit>\d+)/)?(?<type>gi|g|te|xg|fa|e|po|eth|ethernet)\s*(?<num>\d+)(?<suffix>(?:/\d+)*)$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+    /// <summary>
+    /// The 9- and 7-column "show interfaces status" layouts carry no VLAN column, so the VLAN is genuinely unknown
+    /// here. Reporting "1" would be wrong for any port that isn't in the default VLAN.
+    /// </summary>
+    public const string UnknownVlan = "n/a";
+
     public List<PortInfo> ParseStatus(string showInterfacesStatusOutput)
     {
         var ports = new List<PortInfo>();
@@ -71,7 +83,7 @@ public class DellPortParser : IPortParser
                         PortName = NormalizePortName(match.Groups["port"].Value.Trim()),
                         Description = string.Empty,
                         Status = NormalizeStatus(match.Groups["status"].Value.Trim()),
-                        Vlan = "1",
+                        Vlan = UnknownVlan,
                         Duplex = match.Groups["duplex"].Value.Trim(),
                         Speed = match.Groups["speed"].Value.Trim(),
                         Type = match.Groups["type"].Value.Trim()
@@ -88,7 +100,7 @@ public class DellPortParser : IPortParser
                         PortName = NormalizePortName(match.Groups["port"].Value.Trim()),
                         Description = match.Groups["desc"].Success ? match.Groups["desc"].Value.Trim() : string.Empty,
                         Status = NormalizeStatus(match.Groups["status"].Value.Trim()),
-                        Vlan = "1",
+                        Vlan = UnknownVlan,
                         Duplex = match.Groups["duplex"].Value.Trim(),
                         Speed = match.Groups["speed"].Value.Trim(),
                         Type = string.Empty
@@ -207,6 +219,8 @@ public class DellPortParser : IPortParser
                t.StartsWith("e") ||
                int.TryParse(t, out _);
     }
+
+    public Dictionary<string, string> ParseVlanNames(string vlanOutput) => VlanTableParser.ParseDell(vlanOutput);
 
     public string NormalizePortName(string portName)
     {

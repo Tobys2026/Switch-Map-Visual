@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Switch Map Visual – mockup v3</title>
+<style>
+:root{color-scheme:dark;--ui:"Liberation Sans",Arial,Helvetica,sans-serif;--mono:"Liberation Mono","Cascadia Mono",Consolas,Menlo,"Courier New",monospace;
+--bg:#1b1b1d;--bar:#232326;--line:#38383c;--text:#d6d6d6;--mut:#8c8c91;--dim:#5e5e63;--sel:#38465a;--hover:#29292d;--focus:#8aa4c0;
+--grn:#66b34a;--amb:#e0a526;--red:#d9534a;--led:#4a4a4f}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#46464b transparent}
+body{margin:0;background:#0d0d0e;color:var(--text);font:12px/1.3 var(--ui);font-variant-numeric:tabular-nums}
+.mono,.term,input.cmd{font-family:var(--mono)}
+.fbar{padding:8px 24px;display:flex;gap:6px;align-items:center;color:var(--mut)}
+.stage{padding:4px 24px 24px}
+.win{width:1240px;height:780px;background:var(--bg);border:1px solid #2c2c30;display:grid;grid-template-rows:24px 32px 1fr 22px;position:relative}
+.btn{background:#2a2a2e;border:1px solid #4a4a50;padding:2px 10px;font:inherit;color:var(--text);cursor:pointer;height:22px;display:inline-flex;align-items:center}
+.btn:hover{background:#34343a}.btn.on{border-color:var(--focus);color:#fff}
+.btn.pri{background:#3a4a5f;border-color:#5a6f8c;color:#fff}
+.inp,select.inp{background:#161618;border:1px solid #46464b;padding:0 6px;height:22px;color:var(--text);font:inherit;outline:0}
+.inp:focus{border-color:var(--focus)}
+select.inp{padding-right:2px}
+.m{color:var(--mut)}.g{color:var(--grn)}.a{color:var(--amb)}.r{color:var(--red)}
+/* menu + toolbar */
+.menubar{display:flex;border-bottom:1px solid var(--line);background:var(--bar);padding:0 4px;position:relative}
+.menubar>span{padding:3px 10px;cursor:default;user-select:none}.menubar>span:hover,.menubar>span.on{background:#34343a}
+.dd{position:absolute;top:24px;background:#2a2a2e;border:1px solid #4a4a50;min-width:200px;z-index:20;padding:2px 0;box-shadow:0 4px 10px #0008}
+.dd div{padding:4px 14px;display:flex;justify-content:space-between;gap:30px}.dd div:hover{background:var(--sel)}.dd .k{color:var(--mut)}.dd hr{border:0;border-top:1px solid var(--line);margin:3px 0}
+.tool{display:flex;gap:8px;align-items:center;padding:0 8px;border-bottom:1px solid var(--line)}
+.tool .sep{width:1px;height:18px;background:var(--line);margin:0 4px}
+/* body */
+.body{display:grid;grid-template-columns:118px 1fr;min-height:0}
+.side{border-right:1px solid var(--line);padding-top:4px}
+.side a{display:flex;justify-content:space-between;padding:5px 12px;color:var(--mut);cursor:default;user-select:none}
+.side a:hover{background:var(--hover);color:var(--text)}.side a.on{background:var(--sel);color:#fff}
+.side a i{font-style:normal;color:var(--dim)}.side a.on i{color:#b9c5d4}
+.main{display:grid;grid-template-rows:auto 1fr;min-width:0;min-height:0}
+.page{min-height:0;min-width:0;overflow:hidden}
+/* faceplate */
+.fp{display:flex;gap:18px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:#1f1f22}
+.fp .id{width:158px;flex:none}.fp .id b{font:600 13px var(--mono);display:block}
+.plate{display:flex;gap:14px;align-items:center;background:#2a2a2d;border:1px solid #444449;padding:6px 10px}
+.grp{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);gap:2px 3px}
+.t{width:32px;display:flex;flex-direction:column;align-items:center;cursor:pointer;padding:3px 0 2px;border:1px solid transparent}
+.t:hover{background:#34343a}
+.t .led{width:9px;height:3px;background:var(--led);margin-bottom:3px}
+.t svg{width:24px;height:17px;fill:#151517;stroke:#77777d;stroke-width:1.2}
+.t svg line{stroke:#5a5a60;stroke-width:1}
+.t b{font:500 10px var(--mono);color:var(--mut);margin-top:2px}
+.t s{font:700 8px var(--mono);text-decoration:none;min-height:9px;letter-spacing:.02em}
+.t.up .led{background:var(--grn)}.t.up b{color:#cfcfd2}.t.up svg{stroke:#78a864}
+.t.off .led{background:var(--amb)}.t.off s{color:var(--amb)}.t.off svg{stroke:#8a7440}
+.t.err .led{background:var(--red)}.t.err s{color:var(--red)}.t.err svg{stroke:#a4544d}.t.err b{color:#d6d6d6}
+.t.loop .led{background:var(--amb)}.t.loop s{color:var(--amb)}.t.loop svg{stroke:#a98a38}.t.loop b{color:#d6d6d6}
+.t.sel{background:#33333a;border-color:#a9b4c2}
+.sfp{width:44px}.sfp svg{width:34px;height:15px}
+.model{position:absolute;margin:0}
+/* table */
+.scroll{overflow:auto;height:100%}
+table{border-collapse:collapse;width:100%}
+th{font-weight:500;color:var(--mut);text-align:left;padding:3px 8px;border-bottom:1px solid var(--line);background:var(--bar);white-space:nowrap;position:sticky;top:0;user-select:none;cursor:default}
+th.s:hover{color:var(--text)}
+th .ar{display:inline-block;margin-left:4px;border:4px solid transparent;vertical-align:middle}
+th .ar.u{border-bottom:5px solid var(--text);border-top:0}th .ar.d{border-top:5px solid var(--text);border-bottom:0}
+td{padding:0 8px;height:20px;line-height:19px;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:230px;border-bottom:1px solid #262629}
+tbody tr:hover td{background:var(--hover)}tbody tr.sel td{background:var(--sel);color:#fff}
+.num{text-align:right}
+.ports{display:grid;grid-template-columns:1fr 292px;height:100%;min-height:0}
+.ports>div{min-height:0}
+.listwrap{display:grid;grid-template-rows:auto 1fr;border-right:1px solid var(--line);min-width:0}
+.fil{display:flex;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);align-items:center}
+.fil .inp:first-child{flex:1}
+.det{padding:10px 12px;overflow:auto}
+.det h2{margin:0;font:600 16px var(--mono);display:flex;justify-content:space-between;align-items:baseline}
+.det h2 span{font:12px var(--ui)}
+.kv{display:grid;grid-template-columns:84px 1fr;gap:4px 0;margin:10px 0}
+.kv>span:nth-child(odd){color:var(--mut)}
+.det .h{color:var(--mut);margin:12px 0 4px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:8px}
+.det .acts{margin-top:12px;display:flex;gap:6px;flex-wrap:wrap}
+/* terminal */
+.tpage{display:grid;grid-template-rows:auto 1fr;height:100%;min-height:0}
+.ctx{display:flex;gap:14px;align-items:center;padding:5px 8px;border-bottom:1px solid var(--line)}
+.term{background:#121213;font-size:12px;line-height:1.38;color:#cfcfd2;padding:6px 10px;white-space:pre-wrap;word-break:break-all;overflow:auto;height:100%;cursor:text}
+.term .row{display:flex}.term input{flex:1;background:transparent;border:0;outline:0;color:#cfcfd2;font:inherit;caret-color:#e8e8ea;padding:0}
+.pp{padding:0}
+.ev td{border-bottom:1px solid #262629}
+.form{padding:12px;max-width:520px}.form label{display:flex;gap:8px;align-items:center;padding:3px 0}
+.form .h{color:var(--mut);margin:10px 0 4px}
+.status{display:flex;gap:18px;padding:0 10px;align-items:center;border-top:1px solid var(--line);background:var(--bar);color:var(--mut)}
+.status .sp{flex:1}.status b{font-weight:400;color:var(--text)}
+.toast{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);background:#2e2e33;border:1px solid #5a5a60;padding:5px 12px;opacity:0;transition:opacity .15s;pointer-events:none}.toast.on{opacity:1}
+</style></head><body>
+<div class="stage"><div class="win" id="app"></div></div>
+<script>
+// ---------------- data: deliberately untidy, like a real access switch ----------------
+const VL={'1':'default','101':'AP-MGMT','110':'VOICE','220':'CORP-DATA','300':'CCTV','999':'BLACKHOLE','2002':'GUEST'};
+const spec=[ // n, desc, vlan, state, speed, duplex, macs
+[1,'SW-CORE-01 Te1/0/1','trunk','up','1000','full',214],[2,'','1','down'],[3,'VOIP-RECEPTION','110','up','100','full',2],[4,'','1','down'],
+[5,'PO#4471-AP-3F','101','up','1000','full',1],[6,'PRN-HP-4F-02','220','up','100','full',1],[7,'CAM-LOBBY-03','300','up','100','full',1],[8,'','1','down'],
+[9,'jsmith desk','220','up','1000','full',2],[10,'DO NOT USE','999','off'],[11,'','1','down'],[12,'lab bench','220','loop','1000','full',1],
+[13,'GUEST-AP-2','2002','err'],[14,'','1','down'],[15,'spare 3F cab12','999','off'],[16,'','999','off'],
+[17,'NAS-01','220','up','1000','full',1],[18,'','1','down'],[19,'AP-3F-EAST','101','up','1000','full',3],[20,'','1','down'],
+[21,'old HP LJ','220','up','10','half',1],[22,'','1','down'],[23,'ILO-SRV04','101','up','1000','full',1],[24,'','1','down'],
+[25,'TO-DIST-02 Te1/1/1','trunk','up','1000','full',188],[26,'','1','down'],[27,'','1','down'],[28,'','1','down']];
+const P=spec.map(([n,name,vlan,st,sp,du,mac])=>({n,port:n<=24?'Gi1/0/'+n:'Gi1/1/'+(n-24),name,vlan,st,speed:sp||'',dup:du||'',mac:mac||0,sfp:n>24}));
+const mkMac=(p,i)=>{const h=(p.n*7919+i*104729)>>>0;const x=k=>((h>>(k*3))&255).toString(16).padStart(2,'0');return `00${x(0)}.${x(1)}${x(2)}.${x(3)}${x(4)}`.slice(0,14).replace(/^(.{4})\.(.{4})\.(.*)$/,'$1.$2.$3')};
+const SW={up:'up',down:'down',off:'admin down',err:'err-disabled',loop:'loopback'},COL={up:'g',down:'m',off:'a',err:'r',loop:'a'};
+const sp=p=>p.speed==='1000'?'1G':p.speed?p.speed+'M':'';
+const lbl=p=>p.st=='err'?'ERR':p.st=='loop'?'LOOP':p.st=='off'?'OFF':'';
+const S={page:'ports',sel:5,filter:'',mode:'All',vlan:null,sort:['n',1],connected:true,polled:'14:02:15',menu:null,
+ events:[{t:'13:58:44',c:'',x:'Gi1/0/9 link up'},{t:'13:41:07',c:'a',x:'Gi1/0/21 link up, 10 Mb/s half duplex'},{t:'13:12:30',c:'r',x:'Gi1/0/13 err-disabled (psecure-violation)'},{t:'13:12:29',c:'a',x:'Gi1/0/12 loopback detected'},{t:'12:03:51',c:'a',x:'Gi1/0/6 link down'},{t:'12:03:58',c:'',x:'Gi1/0/6 link up'}].sort((a,b)=>a.t<b.t?1:-1),
+ term:['DemoSwitch#show version','Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(7)E3','Base ethernet MAC Address       : 00:AA:BB:CC:DD:EE',''],hist:[],hi:0,m2:'exec',host:'DemoSwitch'};
+const sel=()=>P.find(p=>p.n==S.sel),prompt=()=>S.host+({exec:'#',cfg:'(config)#',if:'(config-if)#'}[S.m2]);
+const now=()=>new Date().toTimeString().slice(0,8);
+const addEv=(c,x)=>S.events.unshift({t:now(),c,x});
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),1600)}
+const vn=p=>p.vlan=='trunk'?'':VL[p.vlan]||'';
+
+// ---------------- faceplate ----------------
+const jack='<svg viewBox="0 0 24 17"><path d="M2 5.5V15.5H22V5.5H17.5V1.5H6.5V5.5Z"/><line x1="7.5" y1="9" x2="7.5" y2="14"/><line x1="10" y1="9" x2="10" y2="14"/><line x1="12.5" y1="9" x2="12.5" y2="14"/><line x1="15" y1="9" x2="15" y2="14"/><line x1="17.5" y1="9" x2="17.5" y2="14"/></svg>';
+const cage='<svg viewBox="0 0 34 15"><rect x="2" y="1.5" width="30" height="12"/><line x1="6" y1="7.5" x2="28" y2="7.5"/></svg>';
+const tile=p=>`<div class="t ${p.st} ${p.sfp?'sfp':''} ${p.n==S.sel?'sel':''}" data-port="${p.n}" title="${p.port}"><i class="led"></i>${p.sfp?cage:jack}<b>${p.sfp?'S'+(p.n-24):p.n}</b><s>${lbl(p)}</s></div>`;
+function faceplate(){const odd=[],ev=[];const cols=[];for(let k=0;k<12;k++)cols.push([P[2*k],P[2*k+1]]);
+ const groups=[cols.slice(0,6),cols.slice(6,12)].map(g=>`<div class="grp">${g.map(c=>c.map(tile).join('')).join('')}</div>`).join('');
+ return `<div class="fp"><div class="id"><b>${S.host}</b><span class="m">Catalyst 2960-X 24GE</span></div><div class="plate">${groups}<div class="grp" style="grid-template-rows:repeat(2,auto);margin-left:8px">${P.slice(24).map(tile).join('')}</div></div></div>`}
+
+// ---------------- pages ----------------
+function visible(){const f=S.filter.toLowerCase().trim(),fm=f.replace(/[^0-9a-f]/g,'');
+ let L=P.filter(p=>{if(S.vlan&&p.vlan!=S.vlan)return false;
+  if(S.mode=='Up'&&p.st!='up')return false;if(S.mode=='Down'&&p.st!='down')return false;if(S.mode=='Faults'&&!['err','loop'].includes(p.st))return false;if(S.mode=='Admin down'&&p.st!='off')return false;
+  if(!f)return true;return p.port.toLowerCase().includes(f)||p.name.toLowerCase().includes(f)||p.vlan==f||vn(p).toLowerCase().includes(f)||(fm.length>=2&&Array.from({length:Math.min(p.mac,6)},(_,i)=>mkMac(p,i).replace(/\./g,'')).some(m=>m.includes(fm)))});
+ const [k,d]=S.sort;return [...L].sort((a,b)=>{let x=a[k],y=b[k];if(k=='vlan'){x=+a.vlan||99999;y=+b.vlan||99999}if(k=='st'){x=SW[a.st];y=SW[b.st]}if(k=='speed'){x=+a.speed||0;y=+b.speed||0}return(x>y?1:x<y?-1:0)*d})}
+const th=(k,t,c='')=>`<th class="s ${c}" data-sort="${k}">${t}${S.sort[0]==k?`<i class="ar ${S.sort[1]>0?'u':'d'}"></i>`:''}</th>`;
+function details(p){const macs=Array.from({length:Math.min(p.mac,8)},(_,i)=>mkMac(p,i));
+ return `<div class="det"><h2>${p.port}<span class="${COL[p.st]}">${SW[p.st]}</span></h2>
+ <div class="kv"><span>Description</span><span>${p.name||'-'}</span><span>VLAN</span><span class="mono">${p.vlan=='trunk'?'trunk':p.vlan+' '+vn(p)}</span><span>Speed</span><span class="mono">${p.st=='up'?sp(p):'auto'}</span><span>Duplex</span><span class="mono">${p.st=='up'?p.dup:'auto'}</span></div>
+ <div class="h"><span>MAC addresses (${p.mac})</span>${p.mac?'<span class="btn" data-act="copy">Copy</span>':''}</div>
+ <div class="mono">${macs.join('<br>')||'<span class="m">none</span>'}${p.mac>8?`<br><span class="m">${p.mac-8} more</span>`:''}</div>
+ <div class="acts"><span class="btn" data-act="copy">Copy summary</span><span class="btn" data-act="toggle">${p.st=='off'?'No shutdown':'Shutdown'}</span><span class="btn" data-act="toterm">Open in terminal</span></div></div>`}
+const pages={
+ports(){const L=visible();return `<div class="ports"><div class="listwrap"><div class="fil"><input class="inp" id="flt" placeholder="Filter" value="${S.filter}">
+ ${S.vlan?`<span class="btn" data-act="clrvlan">VLAN ${S.vlan} ${VL[S.vlan]||''} (clear)</span>`:''}
+ <select class="inp" id="mode">${['All','Up','Down','Faults','Admin down'].map(m=>`<option ${m==S.mode?'selected':''}>${m}</option>`).join('')}</select>${L.length<P.length?`<span class="m">${L.length}/${P.length}</span>`:''}</div>
+ <div class="scroll"><table><thead><tr>${th('n','Port')}${th('name','Description')}${th('vlan','VLAN')}<th>VLAN name</th>${th('speed','Speed')}<th>Duplex</th><th class="num">MACs</th>${th('st','State')}</tr></thead><tbody>
+ ${L.map(q=>`<tr class="${q.n==S.sel?'sel':''}" data-port="${q.n}"><td class="mono">${q.port}</td><td>${q.name}</td><td class="mono">${q.vlan}</td><td>${vn(q)}</td><td class="mono">${q.st=='up'?sp(q):''}</td><td class="mono">${q.st=='up'?q.dup:''}</td><td class="mono num">${q.mac||''}</td><td class="${COL[q.st]}">${SW[q.st]}</td></tr>`).join('')}</tbody></table></div></div>${details(sel())}</div>`},
+terminal(){const p=sel();return `<div class="tpage"><div class="ctx"><span class="mono"><b>${p.port}</b></span><span class="${COL[p.st]}">${SW[p.st]}</span><span class="m">${p.vlan=='trunk'?'trunk':'VLAN '+p.vlan+' '+vn(p)}</span><span class="m">${p.name}</span><span style="flex:1"></span>
+ <span class="btn mono" data-run="show interfaces ${p.port}">show interface</span><span class="btn mono" data-run="show mac address-table interface ${p.port}">show mac</span><span class="btn" data-act="toggle">${p.st=='off'?'No shutdown':'Shutdown'}</span><span class="btn" data-act="clearterm">Clear</span><span class="btn" data-act="copyterm">Copy all</span></div>
+ <div class="term" id="term">${S.term.map(l=>l.replace(/</g,'&lt;')).join('\n')}${S.term.length?'\n':''}<span class="row"><span>${prompt()}</span><input class="cmd" id="cmd" autocomplete="off" spellcheck="false"></span></div></div>`},
+vlans(){return `<div class="scroll"><table><thead><tr><th>VLAN</th><th>Name</th><th class="num">Ports</th><th>Access ports</th></tr></thead><tbody>${Object.keys(VL).map(id=>{const m=P.filter(p=>p.vlan==id);
+ return `<tr data-vlan="${id}"><td class="mono">${id}</td><td>${VL[id]}</td><td class="mono num">${m.length||''}</td><td class="mono m">${m.map(p=>p.sfp?'S'+(p.n-24):p.n).join(', ')}</td></tr>`}).join('')}
+ <tr><td class="mono m">1002</td><td class="m">fddi-default</td><td></td><td></td></tr></tbody></table></div>`},
+events(){return `<div class="scroll"><table class="ev"><thead><tr><th style="width:90px">Time</th><th>Event</th></tr></thead><tbody>${S.events.map(e=>`<tr><td class="mono m">${e.t}</td><td class="${e.c}">${e.x}</td></tr>`).join('')}</tbody></table></div>`},
+export(){const c=['show version','show running-config','show mac address-table','show arp','show cdp neighbors detail','show interfaces status','show interfaces counters','show vlan brief','show spanning-tree','show logging'];
+ return `<div class="form"><div class="h">Commands</div>${c.map((x,i)=>`<label><input type="checkbox" ${i<7?'checked':''}><span class="mono">${x}</span></label>`).join('')}
+ <div class="h">Format</div><label><input type="radio" name="f" checked>Text</label><label><input type="radio" name="f">JSON</label><label><input type="checkbox" checked>Port table</label>
+ <div style="margin-top:14px"><span class="btn pri" data-act="export">Export…</span></div></div>`}
+};
+const NAV=[['ports','Ports'],['terminal','Terminal'],['vlans','VLANs'],['events','Events'],['export','Export']];
+
+// ---------------- menus ----------------
+const MENUS={File:[['Export…','export','Ctrl+E'],['Save terminal log…','log'],['-'],['Exit','exit']],
+ View:[['Ports','go:ports','F1'],['Terminal','go:terminal','F2'],['VLANs','go:vlans','F3'],['Events','go:events','F4'],['-'],['Filter ports','filter','/']],
+ Switch:[['Connect','conn'],['Disconnect','conn'],['Refresh now','refresh','F5'],['-'],['Platform…','plat']],
+ Tools:[['Copy port table','copytable'],['Clear terminal','clearterm']],Help:[['Keyboard shortcuts','keys'],['About','about']]};
+
+function render(){const up=P.filter(p=>p.st=='up').length,dn=P.filter(p=>p.st=='down').length,of=P.filter(p=>p.st=='off').length,fl=P.filter(p=>['err','loop'].includes(p.st)).length;
+ const keep=document.getElementById('cmd')?.value||'';
+ document.getElementById('app').innerHTML=`<div class="menubar">${Object.keys(MENUS).map(k=>`<span data-menu="${k}" class="${S.menu==k?'on':''}">${k}</span>`).join('')}${S.menu?`<div class="dd" style="left:${4+Object.keys(MENUS).indexOf(S.menu)*52}px">${MENUS[S.menu].map(([l,a,k])=>l=='-'?'<hr>':`<div data-do="${a}"><span>${l}</span><span class="k">${k||''}</span></div>`).join('')}</div>`:''}</div>
+ <div class="tool"><span class="m">Platform</span><select class="inp"><option>Cisco Catalyst</option><option>Dell PowerConnect 5548</option></select><span class="m">Port</span><select class="inp"><option>/dev/ttyUSB0</option><option>/dev/ttyACM0</option></select><span class="m">Baud</span><select class="inp"><option>9600</option><option>19200</option><option>115200</option></select>
+  <span class="btn ${S.connected?'':'pri'}" data-act="conn" style="width:84px;justify-content:center">${S.connected?'Disconnect':'Connect'}</span><span class="sep"></span><span class="btn" data-act="refresh">Refresh</span><span class="btn" data-act="export">Export…</span></div>
+ <div class="body"><div class="side">${NAV.map(([k,t])=>`<a data-page="${k}" class="${S.page==k?'on':''}">${t}${k=='events'?`<i>${S.events.length}</i>`:''}</a>`).join('')}</div>
+ <div class="main">${faceplate()}<div class="page ${S.page=='terminal'?'':''}">${pages[S.page]()}</div></div></div>
+ <div class="status"><span>${S.connected?'Connected':'Not connected'}</span><span class="sp"></span><span><b>${P.length}</b> ports &nbsp;<b>${up}</b> up &nbsp;<b>${dn}</b> down${of?` &nbsp;<b>${of}</b> admin down`:''}${fl?` &nbsp;<b class="r">${fl}</b> fault`:''}</span><span>Polled <b>${S.connected?S.polled:'-'}</b></span><span class="mono">ttyUSB0 9600 8N1</span></div><div class="toast" id="toast"></div>`;
+ if(S.page=='terminal'){const t=document.getElementById('term'),c=document.getElementById('cmd');c.value=keep;t.scrollTop=t.scrollHeight;c.focus()}
+ location.hash=S.page}
+
+// ---------------- fake CLI ----------------
+function setState(p,st){p.st=st;addEv(st=='off'?'a':'',`${p.port} ${st=='off'?'administratively down':'no shutdown'}`)}
+function runCmd(raw){const c=raw.trim(),l=c.toLowerCase();S.term.push(prompt()+raw);if(!c)return;S.hist.push(c);S.hi=S.hist.length;
+ if(l=='clear'||l=='cls'){S.term=[];return}
+ if(l=='?'){S.term.push(S.m2=='exec'?'Exec commands:\n  configure  Enter configuration mode\n  show       Show running system information':'  interface  Select an interface to configure\n  end        Exit configuration mode');return}
+ if(S.m2=='exec'){
+  if(l.startsWith('conf')){S.m2='cfg';S.term.push('Enter configuration commands, one per line.  End with CNTL/Z.');return}
+  if(/^sh\w*\s+ver/.test(l)){S.term.push('Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(7)E3\nBase ethernet MAC Address       : 00:AA:BB:CC:DD:EE');return}
+  if(/^sh\w*\s+vl/.test(l)){S.term.push('VLAN Name                             Status    Ports\n---- -------------------------------- --------- -------------------------------\n'+Object.keys(VL).map(id=>id.padEnd(4)+' '+VL[id].padEnd(32)+' active    '+P.filter(p=>p.vlan==id).map(p=>p.port).slice(0,3).join(', ')).join('\n'));return}
+  if(/^sh\w*\s+int\w*\s+status/.test(l)){S.term.push('Port      Name               Status       Vlan       Duplex  Speed Type\n'+P.slice(0,10).map(p=>p.port.padEnd(9)+' '+p.name.slice(0,18).padEnd(18)+' '+({up:'connected',down:'notconnect',off:'disabled',err:'err-disabled',loop:'connected'}[p.st]).padEnd(12)+' '+p.vlan.padEnd(10)+' '+(p.st=='up'?('a-'+p.dup).padEnd(7)+' a-'+p.speed:'auto    auto')).join('\n')+'\n--More--');return}
+  const m=l.match(/sh\w*\s+int\w*\s+(gi\S+)/);if(m){const p=P.find(q=>q.port.toLowerCase()==m[1]);if(p){S.term.push(`${p.port} is ${p.st=='up'||p.st=='loop'?'up, line protocol is up (connected)':p.st=='off'?'administratively down, line protocol is down (disabled)':p.st=='err'?'down, line protocol is down (err-disabled)':'down, line protocol is down (notconnect)'}\n  Description: ${p.name||'(none)'}\n  ${p.st=='up'?(p.dup=='full'?'Full':'Half')+'-duplex, '+(p.speed=='1000'?'1000':p.speed)+'Mb/s, media type is 10/100/1000BaseTX':'Auto-duplex, Auto-speed'}`);return}}
+  if(/^sh\w*\s+mac/.test(l)){const q=(l.match(/(gi\S+)/)||[])[1],T=q?P.filter(x=>x.port.toLowerCase()==q):P.filter(x=>x.mac);S.term.push(T.flatMap(x=>Array.from({length:Math.min(x.mac,5)},(_,i)=>`  ${x.vlan.replace('trunk','1').padStart(4)}    ${mkMac(x,i)}    DYNAMIC     ${x.port}`)).join('\n'));return}
+  S.term.push("% Invalid input detected at '^' marker.");return}
+ if(l=='end'||(l=='exit'&&S.m2=='cfg')){S.m2='exec';return}if(l=='exit'){S.m2='cfg';return}
+ if(S.m2=='cfg'){const m=l.match(/^int\w*\s+gi\S*?(\d+)$/);if(m&&P[+m[1]-1]){S.cur=+m[1];S.m2='if';return}S.term.push("% Invalid input detected at '^' marker.");return}
+ if(S.m2=='if'){const p=P[S.cur-1];if(l=='shutdown'){setState(p,'off');return}if(l=='no shutdown'){setState(p,'down');return}if(l.startsWith('description ')){p.name=c.slice(12);return}S.term.push("% Invalid input detected at '^' marker.")}}
+
+// ---------------- events ----------------
+const app=document.getElementById('app');
+function act(a){const p=sel();
+ if(a=='toggle'){setState(p,p.st=='off'?'down':'off')}
+ else if(a=='clrvlan')S.vlan=null;
+ else if(a=='toterm')S.page='terminal';
+ else if(a=='clearterm')S.term=[];
+ else if(a=='conn'){S.connected=!S.connected;addEv(S.connected?'':'a',S.connected?'Console connected: /dev/ttyUSB0, 9600':'Console disconnected')}
+ else if(a=='refresh'){S.polled=now()}
+ else if(a=='export'){S.page='export';}
+ else if(a=='filter'){S.page='ports';render();document.getElementById('flt').focus();return}
+ else if(['copy','copytable','copyterm','log','keys','about','plat'].includes(a)){toast({copy:'Copied',copytable:'Table copied',copyterm:'Terminal copied',log:'Saved terminal.log',keys:'Shortcuts',about:'Switch Map Visual',plat:'Platform'}[a]);return}
+ else if(a.startsWith('go:'))S.page=a.slice(3);
+ render()}
+app.addEventListener('click',e=>{
+ const mn=e.target.closest('[data-menu]');if(mn){S.menu=S.menu==mn.dataset.menu?null:mn.dataset.menu;return render()}
+ const d=e.target.closest('[data-do]');if(d){S.menu=null;return act(d.dataset.do)}
+ if(S.menu){S.menu=null;render()}
+ const t=e.target.closest('[data-page],[data-port],[data-act],[data-sort],[data-vlan],[data-run]');if(!t)return;
+ if(t.dataset.page){S.page=t.dataset.page;return render()}
+ if(t.dataset.port){S.sel=+t.dataset.port;return render()}
+ if(t.dataset.sort){const k=t.dataset.sort;S.sort=S.sort[0]==k?[k,-S.sort[1]]:[k,1];return render()}
+ if(t.dataset.vlan){S.vlan=t.dataset.vlan;S.page='ports';return render()}
+ if(t.dataset.run){runCmd(t.dataset.run);return render()}
+ act(t.dataset.act)});
+app.addEventListener('input',e=>{if(e.target.id=='flt'){S.filter=e.target.value;const p=e.target.selectionStart;render();const f=document.getElementById('flt');f.focus();f.setSelectionRange(p,p)}});
+app.addEventListener('change',e=>{if(e.target.id=='mode'){S.mode=e.target.value;render()}});
+app.addEventListener('keydown',e=>{if(e.target.id!='cmd')return;
+ if(e.key=='Enter'){runCmd(e.target.value);e.target.value='';render()}
+ else if(e.key=='ArrowUp'){e.preventDefault();S.hi=Math.max(0,S.hi-1);e.target.value=S.hist[S.hi]||''}
+ else if(e.key=='ArrowDown'){e.preventDefault();S.hi=Math.min(S.hist.length,S.hi+1);e.target.value=S.hist[S.hi]||''}
+ else if(e.key=='c'&&e.ctrlKey){S.term.push(prompt()+e.target.value+'^C');e.target.value='';render()}});
+app.addEventListener('mouseup',e=>{if(S.page=='terminal'&&e.target.closest('#term')&&!getSelection().toString())document.getElementById('cmd')?.focus()});
+document.addEventListener('keydown',e=>{const tag=document.activeElement.tagName;const typing=/INPUT|SELECT/.test(tag);
+ if(e.key=='/'&&!typing){e.preventDefault();act('filter')}
+ const fk={F1:'ports',F2:'terminal',F3:'vlans',F4:'events'}[e.key];if(fk){e.preventDefault();S.page=fk;render()}});
+const h=location.hash.slice(1);if(pages[h])S.page=h;
+render();
+</script></body></html>

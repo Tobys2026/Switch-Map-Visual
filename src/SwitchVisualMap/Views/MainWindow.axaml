@@ -1,0 +1,649 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:models="using:SwitchVisualMap.Models"
+        xmlns:svc="using:SwitchVisualMap.Services"
+        xmlns:vm="using:SwitchVisualMap.ViewModels"
+        xmlns:views="using:SwitchVisualMap.Views"
+        x:Class="SwitchVisualMap.Views.MainWindow"
+        Title="Switch Map Visual"
+        Width="1280" Height="820"
+        MinWidth="560" MinHeight="440"
+        Background="#1b1b1d"
+        Foreground="#d6d6d6"
+        FontFamily="Liberation Sans, Arial, Helvetica"
+        FontSize="12"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <CornerRadius x:Key="ControlCornerRadius">0</CornerRadius>
+        <CornerRadius x:Key="OverlayCornerRadius">0</CornerRadius>
+        <FontFamily x:Key="Mono">Liberation Mono, Cascadia Mono, Consolas, Menlo, Courier New, monospace</FontFamily>
+        <x:Double x:Key="TextControlThemeMinHeight">22</x:Double>
+
+        <SolidColorBrush x:Key="TextControlBackground">#161618</SolidColorBrush>
+        <SolidColorBrush x:Key="TextControlBackgroundPointerOver">#161618</SolidColorBrush>
+        <SolidColorBrush x:Key="TextControlBackgroundFocused">#161618</SolidColorBrush>
+        <SolidColorBrush x:Key="TextControlBorderBrush">#46464b</SolidColorBrush>
+        <SolidColorBrush x:Key="TextControlBorderBrushPointerOver">#5c5c63</SolidColorBrush>
+        <SolidColorBrush x:Key="TextControlBorderBrushFocused">#8aa4c0</SolidColorBrush>
+        <SolidColorBrush x:Key="ComboBoxBackground">#161618</SolidColorBrush>
+        <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver">#222225</SolidColorBrush>
+        <SolidColorBrush x:Key="ComboBoxBorderBrush">#46464b</SolidColorBrush>
+        <SolidColorBrush x:Key="ComboBoxDropDownBackground">#2a2a2e</SolidColorBrush>
+        <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush">#4a4a50</SolidColorBrush>
+        <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected">#38465a</SolidColorBrush>
+        <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver">#42536b</SolidColorBrush>
+        <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked">#4a6285</SolidColorBrush>
+        <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver">#567199</SolidColorBrush>
+        <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked">#5a6f8c</SolidColorBrush>
+        <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill">#4a6285</SolidColorBrush>
+        <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke">#5a6f8c</SolidColorBrush>
+
+        <StreamGeometry x:Key="Jack">M2,5.5 V15.5 H22 V5.5 H17.5 V1.5 H6.5 V5.5 Z</StreamGeometry>
+        <StreamGeometry x:Key="Pins">M7.5,9 V14 M10,9 V14 M12.5,9 V14 M15,9 V14 M17.5,9 V14</StreamGeometry>
+
+        <!-- ================= one port on the faceplate ================= -->
+        <DataTemplate x:Key="PortTile" DataType="models:PortInfo">
+            <Button Classes="tile"
+                    Classes.up="{Binding IsUp}" Classes.off="{Binding IsAdminDown}"
+                    Classes.err="{Binding IsFault}" Classes.loop="{Binding IsLoopback}"
+                    Classes.sel="{Binding IsSelected}" Classes.sfp="{Binding IsSfp}"
+                    Command="{Binding $parent[Window].DataContext.SelectPortCommand}"
+                    CommandParameter="{Binding}"
+                    ToolTip.Tip="{Binding PortName}">
+                <StackPanel>
+                    <Border Classes="led"/>
+                    <Panel IsVisible="{Binding IsJack}" Width="24" Height="17">
+                        <Path Classes="jack" Data="{StaticResource Jack}"/>
+                        <Path Classes="pins" Data="{StaticResource Pins}"/>
+                    </Panel>
+                    <Panel IsVisible="{Binding IsSfp}" Width="34" Height="17">
+                        <Path Classes="jack" Data="M2,2.5 H32 V14.5 H2 Z"/>
+                        <Path Classes="pins" Data="M6,8.5 H28"/>
+                    </Panel>
+                    <TextBlock Classes="num" Text="{Binding FaceLabel}"/>
+                    <TextBlock Classes="marker" Text="{Binding FaultMarker}"/>
+                </StackPanel>
+            </Button>
+        </DataTemplate>
+
+        <DataTemplate x:Key="PortColumn" DataType="models:FaceplateColumn">
+            <ItemsControl ItemsSource="{Binding Ports}" ItemTemplate="{StaticResource PortTile}" Margin="0,0,3,0">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Spacing="2"/></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Window.Styles>
+        <Style Selector="TextBlock.mut"><Setter Property="Foreground" Value="#8c8c91"/></Style>
+        <Style Selector="TextBlock.mono"><Setter Property="FontFamily" Value="{StaticResource Mono}"/></Style>
+        <Style Selector="SelectableTextBlock.mono"><Setter Property="FontFamily" Value="{StaticResource Mono}"/></Style>
+
+        <!-- State colours, used by the table, details panel and terminal bar -->
+        <Style Selector="TextBlock.st"><Setter Property="Foreground" Value="#8c8c91"/></Style>
+        <Style Selector="TextBlock.st.up"><Setter Property="Foreground" Value="#66b34a"/></Style>
+        <Style Selector="TextBlock.st.off"><Setter Property="Foreground" Value="#e0a526"/></Style>
+        <Style Selector="TextBlock.st.err"><Setter Property="Foreground" Value="#d9534a"/></Style>
+        <Style Selector="TextBlock.st.loop"><Setter Property="Foreground" Value="#e0a526"/></Style>
+
+        <!-- ===== controls: square and compact ===== -->
+        <Style Selector="Button.btn">
+            <Setter Property="Background" Value="#2a2a2e"/>
+            <Setter Property="Foreground" Value="#d6d6d6"/>
+            <Setter Property="BorderBrush" Value="#4a4a50"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.btn:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#34343a"/><Setter Property="Foreground" Value="#ffffff"/></Style>
+        <Style Selector="Button.btn.pri"><Setter Property="Background" Value="#3a4a5f"/><Setter Property="BorderBrush" Value="#5a6f8c"/><Setter Property="Foreground" Value="#ffffff"/></Style>
+        <Style Selector="Button.btn.pri:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#465974"/></Style>
+
+        <Style Selector="TextBox.inp">
+            <Setter Property="MinHeight" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="MinHeight" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Padding" Value="6,0,0,0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="ComboBoxItem"><Setter Property="Padding" Value="8,3"/><Setter Property="FontSize" Value="12"/></Style>
+        <Style Selector="CheckBox"><Setter Property="MinHeight" Value="0"/><Setter Property="Padding" Value="8,0,0,0"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+        <Style Selector="RadioButton"><Setter Property="MinHeight" Value="0"/><Setter Property="MinWidth" Value="0"/><Setter Property="Padding" Value="8,0,0,0"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+        <Style Selector="ToolTip"><Setter Property="FontSize" Value="12"/></Style>
+
+        <Style Selector="Menu"><Setter Property="Height" Value="23"/></Style>
+        <Style Selector="MenuItem"><Setter Property="FontSize" Value="12"/><Setter Property="MinHeight" Value="0"/></Style>
+        <Style Selector="Menu > MenuItem"><Setter Property="Padding" Value="10,2"/></Style>
+        <Style Selector="MenuItem MenuItem"><Setter Property="Padding" Value="12,4"/></Style>
+
+        <!-- ===== side navigation ===== -->
+        <Style Selector="Button.nav">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#8c8c91"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.nav:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#29292d"/><Setter Property="Foreground" Value="#d6d6d6"/></Style>
+        <Style Selector="Button.nav.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#38465a"/><Setter Property="Foreground" Value="#ffffff"/></Style>
+
+        <!-- ===== faceplate tiles ===== -->
+        <Style Selector="Button.tile">
+            <Setter Property="Width" Value="32"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Padding" Value="0,3,0,1"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.tile.sfp"><Setter Property="Width" Value="44"/></Style>
+        <Style Selector="Button.tile:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#34343a"/></Style>
+        <Style Selector="Button.tile.sel /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#33333a"/><Setter Property="BorderBrush" Value="#a9b4c2"/></Style>
+
+        <Style Selector="Button.tile Border.led"><Setter Property="Width" Value="9"/><Setter Property="Height" Value="3"/><Setter Property="Background" Value="#4a4a4f"/><Setter Property="Margin" Value="0,0,0,3"/><Setter Property="HorizontalAlignment" Value="Center"/></Style>
+        <Style Selector="Button.tile Path.jack"><Setter Property="Fill" Value="#151517"/><Setter Property="Stroke" Value="#77777d"/><Setter Property="StrokeThickness" Value="1.2"/></Style>
+        <Style Selector="Button.tile Path.pins"><Setter Property="Stroke" Value="#5a5a60"/><Setter Property="StrokeThickness" Value="1"/></Style>
+        <Style Selector="Button.tile TextBlock.num"><Setter Property="FontFamily" Value="{StaticResource Mono}"/><Setter Property="FontSize" Value="10"/><Setter Property="Foreground" Value="#8c8c91"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="Margin" Value="0,2,0,0"/></Style>
+        <Style Selector="Button.tile TextBlock.marker"><Setter Property="FontFamily" Value="{StaticResource Mono}"/><Setter Property="FontSize" Value="8"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Height" Value="10"/><Setter Property="HorizontalAlignment" Value="Center"/></Style>
+
+        <Style Selector="Button.tile.up Border.led"><Setter Property="Background" Value="#66b34a"/></Style>
+        <Style Selector="Button.tile.up Path.jack"><Setter Property="Stroke" Value="#78a864"/></Style>
+        <Style Selector="Button.tile.up TextBlock.num"><Setter Property="Foreground" Value="#cfcfd2"/></Style>
+        <Style Selector="Button.tile.off Border.led"><Setter Property="Background" Value="#e0a526"/></Style>
+        <Style Selector="Button.tile.off Path.jack"><Setter Property="Stroke" Value="#8a7440"/></Style>
+        <Style Selector="Button.tile.off TextBlock.marker"><Setter Property="Foreground" Value="#e0a526"/></Style>
+        <Style Selector="Button.tile.err Border.led"><Setter Property="Background" Value="#d9534a"/></Style>
+        <Style Selector="Button.tile.err Path.jack"><Setter Property="Stroke" Value="#a4544d"/></Style>
+        <Style Selector="Button.tile.err TextBlock.marker"><Setter Property="Foreground" Value="#d9534a"/></Style>
+        <Style Selector="Button.tile.err TextBlock.num"><Setter Property="Foreground" Value="#d6d6d6"/></Style>
+        <Style Selector="Button.tile.loop Border.led"><Setter Property="Background" Value="#e0a526"/></Style>
+        <Style Selector="Button.tile.loop Path.jack"><Setter Property="Stroke" Value="#a98a38"/></Style>
+        <Style Selector="Button.tile.loop TextBlock.marker"><Setter Property="Foreground" Value="#e0a526"/></Style>
+        <Style Selector="Button.tile.loop TextBlock.num"><Setter Property="Foreground" Value="#d6d6d6"/></Style>
+
+        <!-- ===== tables ===== -->
+        <Style Selector="ListBox.rows">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+        </Style>
+        <Style Selector="ListBox.rows ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="MinHeight" Value="0"/></Style>
+        <Style Selector="ListBox.rows ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#29292d"/></Style>
+        <Style Selector="ListBox.rows ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#38465a"/></Style>
+        <Style Selector="Border.row"><Setter Property="BorderBrush" Value="#262629"/><Setter Property="BorderThickness" Value="0,0,0,1"/><Setter Property="Height" Value="20"/><Setter Property="Padding" Value="8,0"/></Style>
+        <Style Selector="Border.row TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="Margin" Value="0,0,8,0"/></Style>
+        <Style Selector="Border.head"><Setter Property="Background" Value="#232326"/><Setter Property="BorderBrush" Value="#38383c"/><Setter Property="BorderThickness" Value="0,0,0,1"/><Setter Property="Height" Value="22"/><Setter Property="Padding" Value="8,0"/></Style>
+        <Style Selector="Border.head TextBlock"><Setter Property="Foreground" Value="#8c8c91"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+        <Style Selector="Button.sort"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="0"/><Setter Property="MinHeight" Value="0"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="VerticalAlignment" Value="Stretch"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+        <Style Selector="Button.sort:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
+        <Style Selector="Button.sort:pointerover TextBlock"><Setter Property="Foreground" Value="#d6d6d6"/></Style>
+
+        <!-- ===== table columns: fixed widths so optional ones can be hidden when space runs out ===== -->
+        <Style Selector=":is(Control).cVlan"><Setter Property="Width" Value="48"/></Style>
+        <Style Selector=":is(Control).cVname"><Setter Property="Width" Value="108"/></Style>
+        <Style Selector=":is(Control).cSpeed"><Setter Property="Width" Value="54"/></Style>
+        <Style Selector=":is(Control).cDup"><Setter Property="Width" Value="54"/></Style>
+        <Style Selector=":is(Control).cMac"><Setter Property="Width" Value="48"/></Style>
+        <Style Selector="Window.medium :is(Control).cDup"><Setter Property="IsVisible" Value="False"/></Style>
+        <Style Selector="Window.medium :is(Control).cMac"><Setter Property="IsVisible" Value="False"/></Style>
+        <Style Selector="Window.compact :is(Control).cDup"><Setter Property="IsVisible" Value="False"/></Style>
+        <Style Selector="Window.tiny :is(Control).cVname"><Setter Property="IsVisible" Value="False"/></Style>
+        <Style Selector="Window.tiny :is(Control).cMac"><Setter Property="IsVisible" Value="False"/></Style>
+        <Style Selector="Window.compact :is(Control).wideOnly"><Setter Property="IsVisible" Value="False"/></Style>
+
+        <!-- Header cells need the same right gap as the row cells beneath them -->
+        <Style Selector="Border.head :is(Control).cVlan"><Setter Property="Margin" Value="0,0,8,0"/></Style>
+        <Style Selector="Border.head :is(Control).cVname"><Setter Property="Margin" Value="0,0,8,0"/></Style>
+        <Style Selector="Border.head :is(Control).cSpeed"><Setter Property="Margin" Value="0,0,8,0"/></Style>
+        <Style Selector="Border.head :is(Control).cDup"><Setter Property="Margin" Value="0,0,8,0"/></Style>
+        <Style Selector="Border.head :is(Control).cMac"><Setter Property="Margin" Value="0,0,8,0"/></Style>
+
+        <Style Selector="Border.line"><Setter Property="BorderBrush" Value="#38383c"/></Style>
+        <Style Selector="Border.dialog"><Setter Property="Background" Value="#232326"/><Setter Property="BorderBrush" Value="#4a4a50"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="16"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="HorizontalAlignment" Value="Center"/></Style>
+        <Style Selector="TextBlock.title"><Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="Bold"/></Style>
+    </Window.Styles>
+
+    <Panel>
+        <LayoutTransformControl Name="ZoomHost">
+            <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+                <!-- ================= MENU ================= -->
+                <Border Grid.Row="0" Classes="line" Background="#232326" BorderThickness="0,0,0,1">
+                    <Menu>
+                        <MenuItem Header="_File">
+                            <MenuItem Header="Export…" InputGesture="Ctrl+E" Command="{Binding ExportCommand}"/>
+                            <MenuItem Header="Save terminal log…" Command="{Binding SaveLogCommand}"/>
+                            <Separator/>
+                            <MenuItem Header="Exit" Click="Exit_Click"/>
+                        </MenuItem>
+                        <MenuItem Header="_View">
+                            <MenuItem Header="Ports" InputGesture="F1" Command="{Binding GoCommand}" CommandParameter="Ports"/>
+                            <MenuItem Header="Terminal" InputGesture="F2" Command="{Binding GoCommand}" CommandParameter="Terminal"/>
+                            <MenuItem Header="VLANs" InputGesture="F3" Command="{Binding GoCommand}" CommandParameter="VLANs"/>
+                            <MenuItem Header="Events" InputGesture="F4" Command="{Binding GoCommand}" CommandParameter="Events"/>
+                            <Separator/>
+                            <MenuItem Header="Filter ports" InputGesture="OemQuestion" Click="FilterPorts_Click"/>
+                            <Separator/>
+                            <MenuItem Header="Zoom in" InputGesture="Ctrl+OemPlus" Click="ZoomIn_Click"/>
+                            <MenuItem Header="Zoom out" InputGesture="Ctrl+OemMinus" Click="ZoomOut_Click"/>
+                            <MenuItem Header="Actual size" InputGesture="Ctrl+D0" Click="ZoomReset_Click"/>
+                        </MenuItem>
+                        <MenuItem Header="_Switch">
+                            <MenuItem Header="Connect" Command="{Binding ConnectCommand}" IsEnabled="{Binding !IsConnected}"/>
+                            <MenuItem Header="Disconnect" Command="{Binding DisconnectCommand}" IsEnabled="{Binding IsConnected}"/>
+                            <MenuItem Header="Refresh now" InputGesture="F5" Command="{Binding RefreshCommand}" IsEnabled="{Binding IsConnected}"/>
+                            <Separator/>
+                            <MenuItem Header="Rescan serial ports" Command="{Binding DetectPortsCommand}"/>
+                            <MenuItem Header="Connect automatically" ToggleType="CheckBox" IsChecked="{Binding AutoConnect, Mode=TwoWay}"/>
+                            <MenuItem Header="Show background polls in terminal" ToggleType="CheckBox" IsChecked="{Binding ShowPollsInTerminal, Mode=TwoWay}"/>
+                            <Separator/>
+                            <MenuItem Header="Platform…" Command="{Binding ShowPlatformCommand}"/>
+                        </MenuItem>
+                        <MenuItem Header="_Tools">
+                            <MenuItem Header="Copy port table" Click="CopyTable_Click"/>
+                            <MenuItem Header="Copy terminal" Click="CopyConsole_Click"/>
+                            <MenuItem Header="Clear terminal" Command="{Binding ClearConsoleCommand}"/>
+                            <MenuItem Header="Clear events" Command="{Binding ClearEventsCommand}"/>
+                        </MenuItem>
+                        <MenuItem Header="_Help">
+                            <MenuItem Header="Keyboard shortcuts" Command="{Binding ShowShortcutsCommand}"/>
+                            <MenuItem Header="About" Command="{Binding ShowAboutCommand}"/>
+                        </MenuItem>
+                    </Menu>
+                </Border>
+
+                <!-- ================= TOOLBAR ================= -->
+                <Border Grid.Row="1" Classes="line" BorderThickness="0,0,0,1" Padding="8,2,0,2">
+                    <WrapPanel>
+                        <WrapPanel.Styles>
+                            <Style Selector="StackPanel.tool"><Setter Property="Orientation" Value="Horizontal"/><Setter Property="Spacing" Value="6"/><Setter Property="Margin" Value="0,3,10,3"/></Style>
+                        </WrapPanel.Styles>
+                        <StackPanel Classes="tool">
+                            <TextBlock Classes="mut wideOnly" Text="Platform" VerticalAlignment="Center"/>
+                            <ComboBox Width="160" ItemsSource="{Binding AvailableSwitchProfiles}" SelectedItem="{Binding SelectedSwitchProfile}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate><TextBlock Text="{Binding DisplayName}"/></DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Classes="tool">
+                            <TextBlock Classes="mut" Text="Port" VerticalAlignment="Center"/>
+                            <ComboBox Width="130" ItemsSource="{Binding AvailableComPorts}" SelectedItem="{Binding SelectedComPort}"/>
+                        </StackPanel>
+                        <StackPanel Classes="tool">
+                            <TextBlock Classes="mut" Text="Baud" VerticalAlignment="Center"/>
+                            <ComboBox Width="86" ItemsSource="{x:Static vm:MainViewModel.BaudRates}" SelectedItem="{Binding BaudRate}"/>
+                        </StackPanel>
+                        <StackPanel Classes="tool">
+                            <Button Classes="btn" Classes.pri="{Binding !IsConnected}" Width="84"
+                                    Content="{Binding ConnectButtonText}" Command="{Binding ToggleConnectionCommand}"/>
+                            <Button Classes="btn" Content="Refresh" Command="{Binding RefreshCommand}" IsEnabled="{Binding IsConnected}"/>
+                            <Button Classes="btn" Content="Export…" Command="{Binding ExportCommand}" IsEnabled="{Binding IsConnected}"/>
+                        </StackPanel>
+                    </WrapPanel>
+                </Border>
+
+                <!-- ================= BODY ================= -->
+                <Grid Name="BodyGrid" Grid.Row="2" ColumnDefinitions="118,*">
+                    <Border Classes="line" BorderThickness="0,0,1,0" Padding="0,4,0,0">
+                        <StackPanel>
+                            <Button Classes="nav" Classes.on="{Binding IsPortsPage}" Content="Ports" Command="{Binding GoCommand}" CommandParameter="Ports"/>
+                            <Button Classes="nav" Classes.on="{Binding IsTerminalPage}" Content="Terminal" Command="{Binding GoCommand}" CommandParameter="Terminal"/>
+                            <Button Classes="nav" Classes.on="{Binding IsVlansPage}" Content="VLANs" Command="{Binding GoCommand}" CommandParameter="VLANs"/>
+                            <Button Classes="nav" Classes.on="{Binding IsEventsPage}" Command="{Binding GoCommand}" CommandParameter="Events">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Events"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Events.Count}" Opacity="0.6"/>
+                                </Grid>
+                            </Button>
+                            <Button Classes="nav" Classes.on="{Binding IsExportPage}" Content="Export" Command="{Binding GoCommand}" CommandParameter="Export"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Grid Grid.Column="1" RowDefinitions="Auto,*">
+
+                        <!-- ================= FACEPLATE: on every page ================= -->
+                        <Border Grid.Row="0" Classes="line" Background="#1f1f22" BorderThickness="0,0,0,1" Padding="10,8">
+                            <DockPanel Name="FaceplateHeader">
+                                <StackPanel Name="SwitchIdentity" DockPanel.Dock="Left" Width="158" Spacing="8" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Classes="mono" Text="{Binding HostnameDisplay}" FontSize="13" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Classes="mut" Text="{Binding ModelName}" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                                <Viewbox Name="FaceplateBox" HorizontalAlignment="Left" MaxHeight="140">
+                                    <ItemsControl ItemsSource="{Binding Faceplate}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><StackPanel Spacing="6"/></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="models:FaceplateUnit">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Classes="mut" Text="{Binding Label}" IsVisible="{Binding HasLabel}" Width="58" VerticalAlignment="Center"/>
+                                                    <Border Background="#2a2a2d" BorderBrush="#444449" BorderThickness="1" Padding="8,5">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <ItemsControl ItemsSource="{Binding Groups}">
+                                                                <ItemsControl.ItemsPanel>
+                                                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="11"/></ItemsPanelTemplate>
+                                                                </ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate DataType="models:FaceplateGroup">
+                                                                        <ItemsControl ItemsSource="{Binding Columns}" ItemTemplate="{StaticResource PortColumn}">
+                                                                            <ItemsControl.ItemsPanel>
+                                                                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                                                            </ItemsControl.ItemsPanel>
+                                                                        </ItemsControl>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                            <ItemsControl ItemsSource="{Binding Uplinks}" ItemTemplate="{StaticResource PortColumn}" Margin="19,0,0,0">
+                                                                <ItemsControl.ItemsPanel>
+                                                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                                                </ItemsControl.ItemsPanel>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Viewbox>
+                            </DockPanel>
+                        </Border>
+
+                        <Panel Grid.Row="1">
+
+                            <!-- ================= PORTS ================= -->
+                            <Grid Name="PortsPage" IsVisible="{Binding IsPortsPage}" ColumnDefinitions="*,292" RowDefinitions="*,Auto">
+                                <Border Name="PortListPane" Classes="line" BorderThickness="0,0,1,0">
+                                    <Grid RowDefinitions="Auto,Auto,*">
+                                        <Border Classes="line" BorderThickness="0,0,0,1" Padding="8,6">
+                                            <Grid ColumnDefinitions="*,Auto,110,Auto">
+                                                <TextBox Name="PortFilterBox" Classes="inp" Text="{Binding PortFilterText}" PlaceholderText="Filter"/>
+                                                <Button Grid.Column="1" Classes="btn" Margin="6,0,0,0"
+                                                        IsVisible="{Binding ActiveVlanFilter, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                        Content="{Binding ActiveVlanFilter.FilterLabel}" Command="{Binding ClearVlanFilterCommand}"/>
+                                                <ComboBox Grid.Column="2" Margin="6,0,0,0" HorizontalAlignment="Stretch"
+                                                          ItemsSource="{x:Static vm:MainViewModel.FilterModes}" SelectedItem="{Binding PortFilterMode}"/>
+                                                <TextBlock Grid.Column="3" Classes="mut" Text="{Binding ShownCountText}" VerticalAlignment="Center"
+                                                           Margin="6,0,0,0"/>
+                                            </Grid>
+                                        </Border>
+
+                                        <Border Grid.Row="1" Classes="head">
+                                            <Grid ColumnDefinitions="90,*,Auto,Auto,Auto,Auto,Auto,92">
+                                                <Button Grid.Column="0" Classes="sort" Command="{Binding SortCommand}" CommandParameter="port"><TextBlock Text="{Binding PortHeader}"/></Button>
+                                                <Button Grid.Column="1" Classes="sort" Command="{Binding SortCommand}" CommandParameter="name"><TextBlock Text="{Binding NameHeader}"/></Button>
+                                                <Button Grid.Column="2" Classes="sort cVlan" Command="{Binding SortCommand}" CommandParameter="vlan"><TextBlock Text="{Binding VlanHeader}"/></Button>
+                                                <TextBlock Grid.Column="3" Classes="cVname" Text="VLAN name"/>
+                                                <Button Grid.Column="4" Classes="sort cSpeed" Command="{Binding SortCommand}" CommandParameter="speed"><TextBlock Text="{Binding SpeedHeader}"/></Button>
+                                                <TextBlock Grid.Column="5" Classes="cDup" Text="Duplex"/>
+                                                <TextBlock Grid.Column="6" Classes="cMac" Text="MACs" TextAlignment="Right" Padding="0,0,10,0"/>
+                                                <Button Grid.Column="7" Classes="sort" Command="{Binding SortCommand}" CommandParameter="status"><TextBlock Text="{Binding StatusHeader}"/></Button>
+                                            </Grid>
+                                        </Border>
+
+                                        <ListBox Grid.Row="2" Name="PortList" Classes="rows" ItemsSource="{Binding FilteredPorts}" SelectedItem="{Binding SelectedPort}">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate DataType="models:PortInfo">
+                                                    <Border Classes="row">
+                                                        <Grid ColumnDefinitions="90,*,Auto,Auto,Auto,Auto,Auto,92">
+                                                            <TextBlock Classes="mono" Text="{Binding PortName}"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding Description}"/>
+                                                            <TextBlock Grid.Column="2" Classes="mono cVlan" Text="{Binding VlanDisplay}"/>
+                                                            <TextBlock Grid.Column="3" Classes="cVname" Text="{Binding VlanName}"/>
+                                                            <TextBlock Grid.Column="4" Classes="mono cSpeed" Text="{Binding SpeedBadge}"/>
+                                                            <TextBlock Grid.Column="5" Classes="mono cDup" Text="{Binding DuplexDisplay}"/>
+                                                            <TextBlock Grid.Column="6" Classes="mono cMac" Text="{Binding MacCountText}" TextAlignment="Right" Padding="0,0,10,0"/>
+                                                            <TextBlock Grid.Column="7" Classes="st" Text="{Binding StateText}"
+                                                                       Classes.up="{Binding IsUp}" Classes.off="{Binding IsAdminDown}"
+                                                                       Classes.err="{Binding IsFault}" Classes.loop="{Binding IsLoopback}"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                    </Grid>
+                                </Border>
+
+                                <!-- selected port -->
+                                <ScrollViewer Name="PortDetails" Grid.Column="1" HorizontalScrollBarVisibility="Disabled"
+                                              IsVisible="{Binding SelectedPort, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                    <WrapPanel Margin="12,10,0,0">
+                                        <StackPanel Name="DetailInfo" Margin="0,0,12,0">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Classes="mono" Text="{Binding SelectedPort.PortName}" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Grid.Column="1" Classes="st" Text="{Binding SelectedPort.StateText}" VerticalAlignment="Bottom"
+                                                       Classes.up="{Binding SelectedPort.IsUp}" Classes.off="{Binding SelectedPort.IsAdminDown}"
+                                                       Classes.err="{Binding SelectedPort.IsFault}" Classes.loop="{Binding SelectedPort.IsLoopback}"/>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="84,*" RowDefinitions="Auto,Auto,Auto,Auto" Margin="0,10">
+                                            <TextBlock Classes="mut" Text="Description" Margin="0,2"/>
+                                            <SelectableTextBlock Grid.Column="1" Text="{Binding SelectedPort.Description}" TextWrapping="Wrap" Margin="0,2"/>
+                                            <TextBlock Grid.Row="1" Classes="mut" Text="VLAN" Margin="0,2"/>
+                                            <SelectableTextBlock Grid.Row="1" Grid.Column="1" Classes="mono" Text="{Binding SelectedPort.VlanLabel}" TextWrapping="Wrap" Margin="0,2"/>
+                                            <TextBlock Grid.Row="2" Classes="mut" Text="Speed" Margin="0,2"/>
+                                            <SelectableTextBlock Grid.Row="2" Grid.Column="1" Classes="mono" Text="{Binding SelectedPort.Speed}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="3" Classes="mut" Text="Duplex" Margin="0,2"/>
+                                            <SelectableTextBlock Grid.Row="3" Grid.Column="1" Classes="mono" Text="{Binding SelectedPort.Duplex}" Margin="0,2"/>
+                                        </Grid>
+
+                                        </StackPanel>
+
+                                        <StackPanel Name="DetailMacs" Margin="0,0,12,0">
+                                        <Border Name="MacHeader" Classes="line" BorderThickness="0,1,0,0" Padding="0,8,0,4">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Classes="mut" Text="{Binding SelectedPort.MacHeading}" VerticalAlignment="Center"/>
+                                                <Button Grid.Column="1" Classes="btn" Content="Copy" Click="CopyMacs_Click" IsVisible="{Binding SelectedPort.HasMacAddress}"/>
+                                            </Grid>
+                                        </Border>
+                                        <SelectableTextBlock Classes="mono" Text="{Binding SelectedPort.MacPreview}"/>
+
+                                        </StackPanel>
+
+                                        <WrapPanel Name="DetailActions" Margin="0,12,12,6">
+                                            <Button Classes="btn" Content="Copy summary" Click="CopyPortSummary_Click" Margin="0,0,6,6"/>
+                                            <Button Classes="btn" Content="{Binding ShutdownButtonText}" Command="{Binding ToggleShutdownCommand}"
+                                                    IsVisible="{Binding CanShutdownPort}" Margin="0,0,6,6"/>
+                                            <Button Classes="btn" Content="Open in terminal" Command="{Binding GoCommand}" CommandParameter="Terminal" Margin="0,0,0,6"/>
+                                        </WrapPanel>
+                                    </WrapPanel>
+                                </ScrollViewer>
+                            </Grid>
+
+                            <!-- ================= TERMINAL ================= -->
+                            <Grid IsVisible="{Binding IsTerminalPage}" RowDefinitions="Auto,*">
+                                <Border Classes="line" BorderThickness="0,0,0,1" Padding="8,5">
+                                    <WrapPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="14" Margin="0,2,16,2" IsVisible="{Binding SelectedPort, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                            <TextBlock Classes="mono" FontWeight="Bold" Text="{Binding SelectedPort.PortName}" VerticalAlignment="Center"/>
+                                            <TextBlock Classes="st" Text="{Binding SelectedPort.StateText}" VerticalAlignment="Center"
+                                                       Classes.up="{Binding SelectedPort.IsUp}" Classes.off="{Binding SelectedPort.IsAdminDown}"
+                                                       Classes.err="{Binding SelectedPort.IsFault}" Classes.loop="{Binding SelectedPort.IsLoopback}"/>
+                                            <TextBlock Classes="mut" Text="{Binding SelectedPort.VlanContext}" VerticalAlignment="Center"/>
+                                            <TextBlock Classes="mut" Text="{Binding SelectedPort.Description}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2">
+                                            <Button Classes="btn" FontFamily="{StaticResource Mono}" Content="show interface" Command="{Binding ShowInterfaceCommand}" IsVisible="{Binding CanShowPort}"/>
+                                            <Button Classes="btn" FontFamily="{StaticResource Mono}" Content="show mac" Command="{Binding ShowPortMacCommand}" IsVisible="{Binding CanShowPort}"/>
+                                            <Button Classes="btn" Content="{Binding ShutdownButtonText}" Command="{Binding ToggleShutdownCommand}" IsVisible="{Binding CanShutdownPort}"/>
+                                            <Button Classes="btn" Content="Clear" Command="{Binding ClearConsoleCommand}"/>
+                                            <Button Classes="btn" Content="Copy all" Click="CopyConsole_Click"/>
+                                        </StackPanel>
+                                    </WrapPanel>
+                                </Border>
+                                <Border Grid.Row="1" Background="#121213" Padding="8,4">
+                                    <views:TerminalControl Name="Terminal" Emulator="{Binding Terminal}"/>
+                                </Border>
+                            </Grid>
+
+                            <!-- ================= VLANS ================= -->
+                            <Grid IsVisible="{Binding IsVlansPage}" RowDefinitions="Auto,*">
+                                <Border Classes="head">
+                                    <Grid ColumnDefinitions="60,160,60,*">
+                                        <TextBlock Text="VLAN"/>
+                                        <TextBlock Grid.Column="1" Text="Name"/>
+                                        <TextBlock Grid.Column="2" Text="Ports"/>
+                                        <TextBlock Grid.Column="3" Text="Access ports"/>
+                                    </Grid>
+                                </Border>
+                                <ListBox Grid.Row="1" Classes="rows" ItemsSource="{Binding Vlans}" SelectedItem="{Binding SelectedVlan}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate DataType="models:VlanInfo">
+                                            <Border Classes="row">
+                                                <Grid ColumnDefinitions="60,160,60,*">
+                                                    <TextBlock Classes="mono" Text="{Binding Id}"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding NameDisplay}"/>
+                                                    <TextBlock Grid.Column="2" Classes="mono" Text="{Binding PortCountText}"/>
+                                                    <TextBlock Grid.Column="3" Classes="mono mut" Text="{Binding Members}"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Grid>
+
+                            <!-- ================= EVENTS ================= -->
+                            <Grid IsVisible="{Binding IsEventsPage}" RowDefinitions="Auto,*">
+                                <Border Classes="head">
+                                    <Grid ColumnDefinitions="90,*">
+                                        <TextBlock Text="Time"/>
+                                        <TextBlock Grid.Column="1" Text="Event"/>
+                                    </Grid>
+                                </Border>
+                                <ListBox Grid.Row="1" Classes="rows" ItemsSource="{Binding Events}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate DataType="models:EventEntry">
+                                            <Border Classes="row">
+                                                <Grid ColumnDefinitions="90,*">
+                                                    <TextBlock Classes="mono mut" Text="{Binding TimeText}"/>
+                                                    <TextBlock Grid.Column="1" Classes="st" Text="{Binding Text}"
+                                                               Classes.info="{Binding IsInfo}" Classes.off="{Binding IsWarning}" Classes.err="{Binding IsFault}"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                    <ListBox.Styles>
+                                        <Style Selector="TextBlock.st.info"><Setter Property="Foreground" Value="#d6d6d6"/></Style>
+                                    </ListBox.Styles>
+                                </ListBox>
+                            </Grid>
+
+                            <!-- ================= EXPORT ================= -->
+                            <ScrollViewer IsVisible="{Binding IsExportPage}" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Margin="12" HorizontalAlignment="Left">
+                                    <TextBlock Classes="mut" Text="Commands" Margin="0,0,0,4"/>
+                                    <ItemsControl ItemsSource="{Binding ExportItems}" MaxWidth="900">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="models:ExportItem">
+                                                <CheckBox Width="260" Margin="0,2" IsChecked="{Binding IsSelected}" ToolTip.Tip="{Binding Title}">
+                                                    <TextBlock Classes="mono" Text="{Binding Command}"/>
+                                                </CheckBox>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Classes="mut" Text="Format" Margin="0,12,0,4"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="18">
+                                        <RadioButton GroupName="format" Content="Text" IsChecked="{Binding ExportAsText}"/>
+                                        <RadioButton GroupName="format" Content="JSON" IsChecked="{Binding ExportAsJson}"/>
+                                        <CheckBox Content="Port table" IsChecked="{Binding IncludePortTable}"/>
+                                    </StackPanel>
+                                    <Button Classes="btn pri" Content="Export…" Command="{Binding ExportCommand}" IsEnabled="{Binding IsConnected}"
+                                            HorizontalAlignment="Left" Margin="0,14,0,0"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Panel>
+                    </Grid>
+                </Grid>
+
+                <!-- ================= STATUS BAR ================= -->
+                <Border Grid.Row="3" Classes="line" Background="#232326" BorderThickness="0,1,0,0" Height="22" Padding="10,0">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
+                        <TextBlock Classes="mut" Text="{Binding ConnectionState}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Margin="18,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Grid.Column="2" Classes="mut" Text="{Binding PortCountsText}" Name="CountsText" Margin="18,0,0,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="3" Classes="st" Classes.off="{Binding IsStale}" Text="{Binding LastUpdatedText}" Margin="18,0,0,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="4" Classes="st off" Text="{Binding PollingNote}" Margin="18,0,0,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="5" Classes="mono mut wideOnly" Text="{Binding ConnectionSummary}" Margin="18,0,0,0" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+            </Grid>
+        </LayoutTransformControl>
+
+        <!-- ================= CONFIRM A CHANGE TO THE SWITCH ================= -->
+        <Panel Background="#a0000000" IsVisible="{Binding IsConfirmVisible}">
+            <Border Classes="dialog" MaxWidth="420" Margin="16">
+                <StackPanel Spacing="10">
+                    <TextBlock Classes="title" Text="{Binding ConfirmTitle}" TextWrapping="Wrap"/>
+                    <Border Background="#121213" Padding="10,8">
+                        <SelectableTextBlock Classes="mono" Text="{Binding ConfirmCommands}"/>
+                    </Border>
+                    <TextBlock Classes="mut" Text="Changes the running config only; it is not saved to startup config." TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                        <Button Classes="btn" Content="Cancel" IsCancel="True" Command="{Binding CancelConfirmCommand}" Width="80"/>
+                        <Button Classes="btn pri" Content="Send" Command="{Binding ConfirmCommand}" Width="80"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Panel>
+
+        <!-- ================= SHORTCUTS / ABOUT ================= -->
+        <Panel Background="#a0000000" IsVisible="{Binding IsInfoVisible}">
+            <Border Classes="dialog" MinWidth="320" MaxWidth="440">
+                <StackPanel Spacing="10">
+                    <TextBlock Classes="title" Text="{Binding InfoTitle}"/>
+                    <TextBlock Text="{Binding InfoText}" TextWrapping="Wrap"/>
+                    <Button Classes="btn" Content="Close" Command="{Binding CloseInfoCommand}" HorizontalAlignment="Right" Width="80"/>
+                </StackPanel>
+            </Border>
+        </Panel>
+
+        <!-- ================= LOGIN PROMPT ================= -->
+        <Panel Background="#a0000000" IsVisible="{Binding IsCredentialPromptVisible}">
+            <Border Classes="dialog" Width="340">
+                <StackPanel Spacing="10">
+                    <TextBlock Classes="title" Text="Login"/>
+                    <TextBlock Classes="mut" Text="{Binding CredentialPromptLabel}"/>
+                    <TextBox Classes="inp" Text="{Binding CredentialInput}" IsVisible="{Binding !IsPasswordRequired}">
+                        <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SubmitCredentialCommand}"/></TextBox.KeyBindings>
+                    </TextBox>
+                    <TextBox Classes="inp" Text="{Binding CredentialInput}" PasswordChar="●" IsVisible="{Binding IsPasswordRequired}">
+                        <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SubmitCredentialCommand}"/></TextBox.KeyBindings>
+                    </TextBox>
+                    <Button Classes="btn pri" Content="Submit" Command="{Binding SubmitCredentialCommand}" HorizontalAlignment="Right" Width="80"/>
+                </StackPanel>
+            </Border>
+        </Panel>
+
+        <!-- ================= PLATFORM ================= -->
+        <Panel Background="#e6000000" IsVisible="{Binding IsProfileSelectionRequired}">
+            <Border Classes="dialog" Width="320">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="title" Text="Platform"/>
+                    <Button Classes="btn" Content="Cisco Catalyst (IOS)" Height="28" HorizontalAlignment="Stretch"
+                            Command="{Binding SelectProfileCommand}" CommandParameter="{x:Static svc:SwitchProfiles.Cisco}"/>
+                    <Button Classes="btn" Content="Dell PowerConnect" Height="28" HorizontalAlignment="Stretch"
+                            Command="{Binding SelectProfileCommand}" CommandParameter="{x:Static svc:SwitchProfiles.DellPowerConnect}"/>
+                </StackPanel>
+            </Border>
+        </Panel>
+    </Panel>
+</Window>

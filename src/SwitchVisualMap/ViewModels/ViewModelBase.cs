@@ -9,7 +9,15 @@ public abstract class ViewModelBase : INotifyPropertyChanged
 
     protected virtual void OnPropertyChanged([CallerMemberName] string? propertyName = null)
     {
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        var handler = PropertyChanged;
+        if (handler == null) return;
+
+        var args = new PropertyChangedEventArgs(propertyName);
+        // Avalonia bindings must be updated on the UI thread; view models are mutated from serial/poll threads.
+        if (UiDispatcher.CheckAccess())
+            handler(this, args);
+        else
+            UiDispatcher.Post(() => handler(this, args));
     }
 
     protected bool SetProperty<T>(ref T storage, T value, [CallerMemberName] string? propertyName = null)

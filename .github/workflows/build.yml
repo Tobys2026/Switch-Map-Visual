@@ -7,10 +7,15 @@ on:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: dotnet build src/SwitchVisualMap/SwitchVisualMap.csproj -c Release
+      - run: dotnet build SwitchMapVisual.slnx -c Release
+      - run: dotnet test SwitchMapVisual.slnx -c Release --no-build

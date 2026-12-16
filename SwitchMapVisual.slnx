@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SwitchVisualMap/SwitchVisualMap.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SwitchVisualMap.Tests/SwitchVisualMap.Tests.csproj" />
+  </Folder>
+</Solution>

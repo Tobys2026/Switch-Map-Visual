@@ -2,6 +2,7 @@ using System;
 using System.IO.Ports;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Channels;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -12,6 +13,7 @@ public class SerialConsoleService : ISwitchConnectionService, IDisposable
     private SerialPort? _serialPort;
     private readonly StringBuilder _buffer = new();
     private readonly SemaphoreSlim _readLock = new(1, 1);
+    private readonly object _writeLock = new();
 
     private static readonly Regex PromptRegex = new Regex(
         @"(?:>|#|username:|password:|login:|user\s*name:|password\s*:)\s*$",
@@ -19,10 +21,37 @@ public class SerialConsoleService : ISwitchConnectionService, IDisposable
 
     private bool _isSilentActive;
 
+    // Terminal keystrokes and pastes go through one ordered writer so they can never be reordered or block the UI.
+    private Channel<string>? _sendQueue;
+
     public event Action<string, bool>? DataReceived;
     public event Action<string>? CommandSent;
 
-    public bool IsConnected => _serialPort?.IsOpen ?? false;
+    public bool IsConnected
+    {
+        get
+        {
+            var port = _serialPort;
+            if (port == null || !port.IsOpen)
+                return false;
+
+            // On Linux/macOS the handle stays "open" after a USB-serial adapter is unplugged,
+            // but the device node disappears, so check for it.
+            if (!OperatingSystem.IsWindows() && port.PortName.StartsWith('/'))
+                return System.IO.File.Exists(port.PortName);
+
+            return true;
+        }
+    }
+
+    private void Write(string data)
+    {
+        var port = _serialPort ?? throw new InvalidOperationException("Serial port is not connected.");
+        lock (_writeLock)
+        {
+            port.Write(data);
+        }
+    }
 
     public string[] GetAvailablePorts()
     {
@@ -53,6 +82,7 @@ public class SerialConsoleService : ISwitchConnectionService, IDisposable
             throw new TimeoutException($"Connection to {portName} timed out. The device may be unresponsive.");
         }
         await openTask; // Propagate exceptions if any
+        StartSendQueue();
 
         // Send a carriage return to wake up the console and get the prompt
         return await ExecuteCommandAsync("");
@@ -80,7 +110,7 @@ public class SerialConsoleService : ISwitchConnectionService, IDisposable
 
     public async Task<string> ExecuteCommandAsync(string command, bool silent = false)
     {
-        if (_serialPort == null || !_serialPort.IsOpen)
+        if (!IsConnected)
             throw new InvalidOperationException("Serial port is not connected.");
 
         await _readLock.WaitAsync();
@@ -94,7 +124,7 @@ public class SerialConsoleService : ISwitchConnectionService, IDisposable
             }
 
             // Write the command with a carriage return
-            await Task.Run(() => _serialPort.Write(command + "\r\n"));
+            await Task.Run(() => Write(command + "\r\n"));
             if (!silent)
             {
                 CommandSent?.Invoke(command + "\r\n");
@@ -124,7 +154,7 @@ public class SerialConsoleService : ISwitchConnectionService, IDisposable
                 _buffer.Clear();
             }
 
-            await Task.Run(() => _serialPort.Write(credential + "\r\n"));
+            await Task.Run(() => Write(credential + "\r\n"));
             CommandSent?.Invoke("********\r\n");
 
             return await WaitForPromptAsync();
@@ -166,7 +196,7 @@ public class SerialConsoleService : ISwitchConnectionService, IDisposable
                 {
                     await Task.Run(() =>
                     {
-                        try { _serialPort.Write(" "); } catch { }
+                        try { Write(" "); } catch { }
                     });
                     elapsedIdleMs = 0; // Reset timeout since we sent input
                 }
@@ -198,24 +228,35 @@ public class SerialConsoleService : ISwitchConnectionService, IDisposable
 
     public void SendRaw(string data)
     {
-        if (_serialPort != null && _serialPort.IsOpen)
+        if (string.IsNullOrEmpty(data)) return;
+
+        var queue = _sendQueue;
+        if (queue == null || _serialPort is not { IsOpen: true })
+            return;
+
+        queue.Writer.TryWrite(data);
+    }
+
+    private void StartSendQueue()
+    {
+        _sendQueue?.Writer.TryComplete();
+        var queue = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
+        _sendQueue = queue;
+
+        _ = Task.Run(async () =>
         {
-            Task.Run(() =>
+            await foreach (string chunk in queue.Reader.ReadAllAsync())
             {
-                try
-                {
-                    _serialPort.Write(data);
-                }
-                catch
-                {
-                    // Ignore errors
-                }
-            });
-        }
+                try { Write(chunk); }
+                catch { /* port closed or unplugged: the connection check reports it */ }
+            }
+        });
     }
 
     public void Disconnect()
     {
+        _sendQueue?.Writer.TryComplete();
+        _sendQueue = null;
         if (_serialPort != null)
         {
             // Detach first so a port that closed itself (e.g. unplugged USB adapter) never keeps the handler

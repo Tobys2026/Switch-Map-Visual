@@ -10,7 +10,7 @@ public static class TerminalHelper
         RegexOptions.Compiled);
 
     private static readonly Regex SyslogRegex = new Regex(
-        @"(?m)^.*%[A-Z0-9_]+-[0-7]-[A-Z0-9_]+:.*$\r?\n?",
+        @"(?m)^.*%[A-Z0-9_]+-(?:[0-7]|[A-Z])-[A-Za-z0-9_]+:.*$\r?\n?",
         RegexOptions.Compiled);
 
     public static string StripAnsiEscapeCodes(string input)

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Switch Map Visual – layout mockups</title>
+<style>
+:root{--bg:#181a1f;--panel:#1f2228;--panel2:#1a1d22;--line:#33373f;--text:#d8dbe0;--mut:#8a909b;--dim:#5d636e;
+--acc:#5b9bd5;--grn:#4caf7a;--amb:#d9a441;--red:#e0605a;--tile:#2a2e36;--term:#121417}
+*{box-sizing:border-box}
+body{margin:0;background:#0e0f12;color:var(--text);font:13px system-ui,sans-serif}
+.mono{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace}
+header.top{padding:16px 24px;border-bottom:1px solid #26292f;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header.top h1{font-size:16px;margin:0 16px 0 0;font-weight:600}
+nav button{background:#1b1e24;color:var(--mut);border:1px solid #2d3138;padding:7px 14px;border-radius:3px;cursor:pointer;font:inherit;margin-right:6px}
+nav button.on{color:#fff;border-color:var(--acc);background:#243a50}
+.wrap{padding:20px 24px}
+.cap{max-width:1240px;margin:0 0 14px;color:var(--mut);line-height:1.5}
+.cap b{color:var(--text)}
+.pc{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:1240px;margin-top:14px}
+.pc div{background:#15171b;border:1px solid #26292f;border-radius:3px;padding:10px 14px;line-height:1.55;color:var(--mut)}
+.pc b{display:block;color:var(--text);margin-bottom:2px}
+.frame{width:1240px;height:740px;background:var(--bg);border:1px solid #2d3138;border-radius:4px;padding:10px;display:grid;gap:8px;overflow:hidden;position:relative}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:3px;min-width:0;min-height:0;overflow:hidden;position:relative}
+.pad{padding:10px}
+.lab{color:var(--mut);font-size:11px}
+.sec{color:var(--mut);font-size:11px;font-weight:600;letter-spacing:.03em}
+.btn{background:#2a2e36;border:1px solid #3f444e;border-radius:3px;padding:4px 10px;font-size:11px;color:var(--text);display:inline-block}
+.btn.p{background:#2f6fa8;border-color:#3a80bd;color:#fff}
+.inp{background:#14161a;border:1px solid #3a3f48;border-radius:3px;padding:5px 8px;color:var(--mut);font-size:12px;display:inline-block}
+.tb{display:flex;gap:12px;align-items:flex-end;padding:8px 12px}
+.tb .f{display:flex;flex-direction:column;gap:3px}
+.tiles{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);gap:4px;width:max-content}
+.t{width:40px;height:46px;border:1px solid #3f444e;border-radius:2px;background:var(--tile);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:4px 0 3px;position:relative}
+.t i{display:block;width:32px;height:3px;background:#4a505b}
+.t b{font:600 12px "DejaVu Sans Mono",monospace;color:var(--mut)}
+.t s{font:9px "DejaVu Sans Mono",monospace;color:var(--mut);text-decoration:none;min-height:11px}
+.t.up{background:#1f3a2d;border-color:#3b7c59}.t.up i{background:var(--grn)}.t.up b{color:#e6e8ec}.t.up s{color:#9bd4b5}
+.t.off{border-color:#6b5a33}.t.off i{background:var(--amb)}.t.off s{color:var(--amb)}
+.t.err{background:#3a2220;border-color:#a8463f}.t.err i{background:var(--red)}.t.err b{color:#e6e8ec}.t.err s{color:#f0908b}
+.t.loop{background:#3a3020;border-color:#a88334}.t.loop i{background:var(--amb)}.t.loop s{color:#e8bf6a}
+.t.sel{border:2px solid var(--acc)}
+.tiles.sm .t{width:26px;height:30px;padding:3px 0}.tiles.sm .t b{font-size:10px}.tiles.sm .t s{display:none}.tiles.sm .t i{width:18px;height:2px}
+.tiles.xs .t{width:20px;height:22px;padding:2px 0}.tiles.xs .t b,.tiles.xs .t s{display:none}.tiles.xs .t i{width:14px}
+table{border-collapse:collapse;width:100%}
+th{color:var(--mut);font-size:11px;font-weight:600;text-align:left;padding:4px 8px;border-bottom:1px solid var(--line);border-top:1px solid var(--line);background:var(--panel2);white-space:nowrap}
+td{padding:2px 8px;height:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+tr.sel td{background:#243a50}
+.g{color:var(--grn)}.a{color:var(--amb)}.r{color:var(--red)}.m{color:var(--mut)}.bl{color:var(--acc)}
+.term{background:var(--term);font:12px/1.35 "JetBrains Mono","DejaVu Sans Mono",monospace;color:#c5c9d0;padding:8px 10px;white-space:pre;overflow:hidden;height:100%}
+.cur{background:#e6eaee;color:#121417}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs span{padding:6px 12px;color:var(--mut)}.tabs span.on{color:#fff;border-bottom:2px solid var(--acc)}
+.kv{display:grid;grid-template-columns:78px 1fr;gap:7px 0;font-size:12px}
+.badge{border:1px solid #3b7c59;border-radius:2px;padding:1px 8px;font-size:11px}
+.ev{display:flex;gap:10px;padding:2px 10px;font-size:12px}.ev time{color:var(--mut);font-family:monospace}
+.status{display:flex;gap:16px;padding:5px 10px;font-size:11px;color:var(--mut);align-items:center}
+.status .mono{color:var(--text)}
+.stat{display:flex;flex-direction:column;padding:8px 14px;gap:2px;border-left:3px solid var(--line)}
+.stat big{font:600 22px "DejaVu Sans Mono",monospace}
+.note{position:absolute;right:12px;bottom:12px;background:#243a50;border:1px solid var(--acc);color:#cfe3f6;padding:6px 10px;border-radius:3px;font-size:11px;max-width:300px}
+.side a{display:flex;gap:10px;align-items:center;padding:9px 12px;color:var(--mut)}.side a.on{color:#fff;background:#243a50;border-left:3px solid var(--acc)}
+.pop{position:absolute;background:#262a31;border:1px solid #4a505b;border-radius:4px;padding:10px 12px;box-shadow:0 6px 18px #000a;font-size:12px}
+.v{display:none}.v.on{display:block}
+</style></head><body>
+<header class="top"><h1>Switch Map Visual · layout mockups</h1>
+<nav id="nav"></nav></header>
+<div class="wrap" id="stage"></div>
+<script>
+// ---- demo data (same as --demo) ----
+const P=[];for(let i=1;i<=24;i++){
+ const name={1:'uplink to core',3:'reception pc',5:'printer',7:'ap-lobby'}[i]||'';
+ let st=[1,3,5,7,9].includes(i)?'up':i==13?'err':[15,16].includes(i)?'off':i==12?'loop':'down';
+ const vlan=i==1?'trunk':({3:'10',5:'20',7:'30'}[i]||'1');
+ const vn=i==1?'':({'10':'staff','20':'printers','30':'voice'}[vlan]||'default');
+ P.push({n:i,port:'Gi1/0/'+i,name,st,vlan,vn,speed:st=='up'?'1G':'',dup:st=='up'?'full':'',mac:[3,5,7,9].includes(i)?1:0});}
+const SW={up:'up',down:'down',off:'admin down',err:'err-disabled',loop:'loopback'};
+const COL={up:'g',down:'m',off:'a',err:'r',loop:'a'};
+const GL={up:'●',down:'○',off:'◌',err:'▲',loop:'◆'};
+const lab=p=>p.st=='err'?'ERR':p.st=='loop'?'LOOP':p.st=='off'?'OFF':p.speed;
+const order=[...Array(12).keys()].flatMap(k=>[P[2*k],P[2*k+1]]);
+function tiles(cls='',sel=1,list=order){return `<div class="tiles ${cls}">`+list.map(p=>`<div class="t ${p.st} ${p.n==sel?'sel':''}"><i></i><b>${p.n}</b><s>${lab(p)}</s></div>`).join('')+'</div>'}
+function rows(list,sel=1,cols=['port','name','vlan','vn','speed','st']){
+ const h={port:'Port',name:'Description',vlan:'VLAN',vn:'VLAN name',speed:'Speed',st:'State',dup:'Duplex',mac:'MACs'};
+ return '<table><tr><th></th>'+cols.map(c=>`<th>${h[c]}</th>`).join('')+'</tr>'+list.map(p=>`<tr class="${p.n==sel?'sel':''}"><td class="${COL[p.st]}">${GL[p.st]}</td>`+cols.map(c=>{
+  if(c=='port')return`<td class="mono">${p.port}</td>`;if(c=='vlan')return`<td class="mono ${p.vlan=='trunk'?'bl':''}">${p.vlan}</td>`;
+  if(c=='st')return`<td class="${COL[p.st]}">${SW[p.st]}</td>`;if(c=='mac')return`<td class="mono">${p.mac||''}</td>`;if(c=='speed')return`<td class="mono">${p.speed}</td>`;return`<td>${p[c]||''}</td>`}).join('')+'</tr>').join('')+'</table>'}
+const TB=`<div class="tb"><div class="f"><span class="lab">Platform</span><span class="inp">Cisco Catalyst ▾</span></div><div class="f"><span class="lab">Serial port</span><span class="inp">/dev/ttyUSB0 ▾ ↻</span></div><div class="f"><span class="lab">Baud</span><span class="inp mono">9600</span></div><div class="f"><span class="lab">Auto-connect</span><span class="inp">☑</span></div><span style="flex:1"></span><span class="btn">Refresh now</span><span class="btn">Export…</span></div>`;
+const TERM=(n=14)=>{const L=['DemoSwitch#show vlan brief','VLAN Name                             Status    Ports','---- -------------------------------- --------- ----------------','1    default                          active    Gi1/0/2, Gi1/0/4','10   staff                            active    Gi1/0/3','20   printers                         active    Gi1/0/5','30   voice                            active    Gi1/0/7','1002 fddi-default                     act/unsup','','DemoSwitch#configure terminal','DemoSwitch(config)#interface Gi1/0/5','DemoSwitch(config-if)#description printer 2nd floor','DemoSwitch(config-if)#<span class="cur"> </span>'];return `<div class="term">${L.slice(-n).join('\n')}</div>`};
+const DET=(p=P[0])=>`<div class="pad"><div style="display:flex;justify-content:space-between;align-items:center"><span class="mono" style="font-size:18px;font-weight:600">${p.port}</span><span class="badge ${COL[p.st]}">${SW[p.st]}</span></div><div class="lab" style="margin:2px 0 10px">10/100/1000BaseTX</div><div class="kv"><span class="m">Description</span><span>${p.name||'–'}</span><span class="m">VLAN</span><span class="mono">${p.vlan=='trunk'?'trunk':p.vlan+' · '+p.vn}</span><span class="m">Speed</span><span class="mono">${p.speed?'a-1000':'auto'}</span><span class="m">Duplex</span><span class="mono">${p.dup||'auto'}</span></div><div class="sec" style="margin:12px 0 4px">LEARNED MACS</div><div class="mono">${p.mac?'0014.2201.2345':'none learned'}</div></div>`;
+const EV=`<div class="ev"><time>14:02:11</time><span class="a">Gi1/0/5 link down</span></div><div class="ev"><time>14:01:58</time><span class="r">Gi1/0/13 up → err-disabled</span></div><div class="ev"><time>14:01:40</time><span class="a">Gi1/0/12 loopback detected</span></div><div class="ev"><time>14:01:02</time><span>Console connected: /dev/ttyUSB0 @ 9600, host DemoSwitch</span></div>`;
+const VL=`<table><tr><th>VLAN</th><th>Name</th><th>Ports</th></tr><tr><td class="mono">1</td><td>default</td><td class="mono">14</td></tr><tr><td class="mono">10</td><td>staff</td><td class="mono">1</td></tr><tr><td class="mono">20</td><td>printers</td><td class="mono">1</td></tr><tr><td class="mono">30</td><td>voice</td><td class="mono">1</td></tr></table>`;
+const STATUS=(x='')=>`<div class="status"><span>Success. Loaded 24 ports and 4 MACs at 14:02:15.</span><span style="flex:1"></span><span class="mono">24 ports · 6 up · 15 down · 2 admin down · 2 fault</span><span class="mono">Polled 4 s ago</span><span class="mono">/dev/ttyUSB0 · 9600 8N1</span></div>`;
+const faults=P.filter(p=>p.st=='err'||p.st=='loop');
+
+// ---- layouts ----
+const L=[
+{t:'A · Dashboard (today)',cap:'<b>What exists now.</b> Faceplate on top, port table and details in the middle, console below.',
+ pro:['Everything visible at a glance','Faceplate always shows the whole switch'],con:['Terminal is short; Expand hides the rest','Lots of height spent on the faceplate'],
+ html:()=>`<div class="frame" style="grid-template-rows:auto auto 1fr 190px auto"><div class="panel">${TB}</div>
+ <div class="panel pad" style="display:flex;gap:16px"><div style="width:150px"><div class="mono" style="font-size:15px;font-weight:600">DemoSwitch</div><div class="lab">Cisco Catalyst</div><div class="lab mono" style="margin-top:6px">ttyUSB0 · 9600 8N1</div></div>${tiles()}</div>
+ <div style="display:grid;grid-template-columns:1fr 330px;gap:8px;min-height:0"><div class="panel">${rows(P,1)}</div><div class="panel">${DET()}</div></div>
+ <div class="panel"><div class="tabs"><span class="on">Console</span><span>VLANs</span><span>Events</span></div>${TERM(7)}</div>
+ <div class="panel">${STATUS()}</div></div>`},
+{t:'B · Terminal first',cap:'<b>For people who mostly work in the CLI.</b> The console owns the right two-thirds. A compact map and port list stay on the left, and the selected port\'s details sit in a strip under the terminal.',
+ pro:['Large terminal all the time, no Expand needed','Map still visible while typing commands'],con:['Smaller port table (fewer columns)','Faceplate tiles are tiny, so state shows as colour only'],
+ html:()=>`<div class="frame" style="grid-template-columns:400px 1fr;grid-template-rows:auto 1fr auto"><div class="panel" style="grid-column:1/3">${TB}</div>
+ <div style="display:grid;grid-template-rows:auto 1fr;gap:8px;min-height:0"><div class="panel pad">${tiles('sm')}</div><div class="panel">${rows(P,5,['port','name','vn','st'])}</div></div>
+ <div style="display:grid;grid-template-rows:1fr 120px;gap:8px;min-height:0"><div class="panel"><div class="tabs"><span class="on">Console</span><span>Events</span><span>VLANs</span><span style="flex:1"></span><span class="m">⤢</span></div>${TERM(26)}</div>
+ <div class="panel pad" style="display:grid;grid-template-columns:auto 1fr 1fr 1fr 1fr;gap:20px;align-items:center"><span class="mono" style="font-size:17px;font-weight:600">Gi1/0/5</span><span><span class="lab">Description</span><br>printer 2nd floor</span><span><span class="lab">VLAN</span><br class="">20 · printers</span><span><span class="lab">Speed / duplex</span><br class="mono">1G · full</span><span><span class="lab">MAC</span><br class="mono">0014.2201.2345</span></div></div>
+ <div class="panel" style="grid-column:1/3">${STATUS()}</div></div>`},
+{t:'C · Workbench (sidebar)',cap:'<b>One job per page, like an NMS.</b> A left rail switches between Ports, Terminal, VLANs, Events and Export, and each page gets the full window.',
+ pro:['Room for more features later (neighbors, counters, config diff)','Each page can be dense and uncluttered'],con:['Needs a click to get from map to terminal','Can\'t see the map while typing commands'],
+ html:()=>`<div class="frame" style="grid-template-columns:150px 1fr;grid-template-rows:1fr auto"><div class="panel side" style="grid-row:1/3;padding-top:8px"><div class="mono" style="padding:6px 12px 12px;font-weight:600;font-size:14px">DemoSwitch<div class="lab" style="font-weight:400">● connected</div></div><a class="on">▦ Ports</a><a>▭ Terminal</a><a>◧ VLANs</a><a>≡ Events <span class="r">2</span></a><a>⇩ Export</a><div style="position:absolute;bottom:10px;left:12px" class="lab">⚙ Connection</div></div>
+ <div style="display:grid;grid-template-columns:1fr 310px;grid-template-rows:auto auto 1fr;gap:8px;min-height:0"><div class="panel" style="grid-column:1/3"><div class="pad" style="display:flex;gap:16px;align-items:center"><span class="inp" style="width:300px">Filter by port, description, VLAN, MAC  ( / )</span><span class="inp">All ▾</span><span class="m">24 ports · 6 up · 15 down · 2 fault</span></div></div>
+ <div class="panel pad" style="grid-column:1/3">${tiles('',1)}</div><div class="panel">${rows(P,1,['port','name','vlan','vn','speed','dup','mac','st'])}</div><div class="panel">${DET()}</div></div>
+ <div class="panel">${STATUS()}</div></div>`},
+{t:'D · Split view (wide screens)',cap:'<b>Everything at once on a wide monitor.</b> Slim map strip on top, table on the left, terminal on the right, and a floating card for the selected port.',
+ pro:['Click a port, run a command, watch the table update, all without switching','Best use of a 1920px-wide screen'],con:['Needs about 1500px width to be comfortable','Busiest layout'],
+ html:()=>`<div class="frame" style="grid-template-rows:auto auto 1fr auto"><div class="panel">${TB}</div><div class="panel pad" style="display:flex;gap:14px;align-items:center"><span class="mono" style="font-weight:600;font-size:15px;width:110px">DemoSwitch</span>${tiles('sm')}<span style="flex:1"></span><div style="display:flex;gap:14px"><span class="g">● 6 up</span><span class="m">○ 15 down</span><span class="a">◌ 2 off</span><span class="r">▲ 2 fault</span></div></div>
+ <div style="display:grid;grid-template-columns:42% 1fr;gap:8px;min-height:0"><div class="panel">${rows(P,5,['port','name','vn','speed','st'])}<div class="pop" style="right:14px;top:112px;width:230px"><div class="mono" style="font-weight:600;font-size:15px">Gi1/0/5 <span class="g" style="font-size:11px;font-weight:400">up</span></div><div class="kv" style="margin-top:8px"><span class="m">Name</span><span>printer</span><span class="m">VLAN</span><span class="mono">20 · printers</span><span class="m">Speed</span><span class="mono">1G full</span><span class="m">MAC</span><span class="mono">0014.2201.2345</span></div><div style="margin-top:8px"><span class="btn">Copy summary</span></div></div></div>
+ <div class="panel"><div class="tabs"><span class="on">Console</span><span>Events</span><span>VLANs</span></div>${TERM(30)}</div></div><div class="panel">${STATUS()}</div></div>`},
+{t:'E · Triage board',cap:'<b>Starts from "what is wrong".</b> Counters and a "needs attention" list come first, with the map and the events feed under them. The terminal is a one-line command bar that opens upward.',
+ pro:['Answers "is anything broken?" in two seconds','Good for monitoring or a quick check-in'],con:['Less suited to long CLI sessions','Needs new features (fault list with actions) beyond today\'s data'],
+ html:()=>`<div class="frame" style="grid-template-rows:auto auto 1fr auto auto"><div class="panel">${TB}</div>
+ <div class="panel" style="display:flex"><div class="stat" style="border-color:var(--grn)"><span class="lab">UP</span><big class="g">6</big></div><div class="stat"><span class="lab">DOWN</span><big class="m">15</big></div><div class="stat" style="border-color:var(--amb)"><span class="lab">ADMIN DOWN</span><big class="a">2</big></div><div class="stat" style="border-color:var(--red)"><span class="lab">FAULTS</span><big class="r">2</big></div><div class="stat"><span class="lab">LAST POLL</span><big class="mono" style="font-size:16px;padding-top:6px">4 s ago</big></div><div style="flex:1;padding:8px 14px"><div class="sec">NEEDS ATTENTION</div>${faults.map(p=>`<div style="margin-top:4px"><span class="${COL[p.st]}">${GL[p.st]}</span> <span class="mono">${p.port}</span> <span class="${COL[p.st]}">${SW[p.st]}</span> <span class="btn" style="margin-left:8px">Open in terminal</span></div>`).join('')}</div></div>
+ <div style="display:grid;grid-template-columns:1fr 1fr 330px;gap:8px;min-height:0"><div class="panel" style="grid-column:1/3;display:grid;grid-template-rows:auto 1fr"><div class="pad">${tiles('',13)}</div>${rows(P,13,['port','name','vn','st'])}</div><div class="panel"><div class="sec pad" style="padding-bottom:4px">EVENTS</div>${EV}</div></div>
+ <div class="panel" style="padding:6px 10px;display:flex;gap:10px;align-items:center"><span class="mono g">DemoSwitch#</span><span class="mono m" style="flex:1">type a command…   (Enter runs it, ↑ for history, ⤢ opens the full terminal)</span><span class="btn">⤢</span></div><div class="panel">${STATUS()}</div></div>`}
+];
+const nav=document.getElementById('nav'),stage=document.getElementById('stage');
+L.forEach((l,i)=>{const b=document.createElement('button');b.textContent=l.t;b.onclick=()=>show(i);nav.appendChild(b)});
+function show(i){[...nav.children].forEach((b,j)=>b.classList.toggle('on',i==j));const l=L[i];
+ stage.innerHTML=`<p class="cap">${l.cap}</p>`+l.html()+`<div class="pc"><div><b>Good</b>${l.pro.join('<br>')}</div><div><b>Trade-offs</b>${l.con.join('<br>')}</div></div>`;location.hash=i}
+show(+location.hash.slice(1)||0);
+</script></body></html>

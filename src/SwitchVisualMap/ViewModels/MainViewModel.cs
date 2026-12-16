@@ -9,12 +9,14 @@ using System.Text.RegularExpressions;
 using System.Windows.Input;
 using SwitchVisualMap.Models;
 using SwitchVisualMap.Services;
+using SwitchVisualMap.Terminal;
 
 namespace SwitchVisualMap.ViewModels;
 
-public class MainViewModel : ViewModelBase
+public partial class MainViewModel : ViewModelBase, IDisposable
 {
     private readonly ISwitchConnectionService _consoleService;
+    private readonly IFileDialogService? _fileDialogs;
     private IPortParser _portParser;
 
     // Connection Properties
@@ -22,7 +24,7 @@ public class MainViewModel : ViewModelBase
     private int _baudRate = 9600;
     private bool _isLoading;
     private bool _autoConnect = true;
-    private string _statusMessage = "Ready. Select a COM port and connect.";
+    private string _statusMessage = "";
     private PortInfo? _selectedPort;
 
     // State Machine
@@ -36,17 +38,18 @@ public class MainViewModel : ViewModelBase
     private const int MaxPromptRetries = 5;
     private CancellationTokenSource? _pollingCancellation;
 
-    private static readonly Regex SyslogLinkRegex = new Regex(
-        @"%LINK-3-UPDOWN:\s*Interface\s+(?<port>[a-zA-Z0-9/.-]+),\s+changed\s+state\s+to\s+(?<state>up|down)",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private readonly SyslogEventParser _syslog = new();
 
-    private static readonly Regex SyslogLoopbackDetectedRegex = new Regex(
-        @"loopback.*?(?:detected|error).*?(?<port>(?:Fa|Gi|Te|Eth|Po|FastEthernet|GigabitEthernet|TenGigabitEthernet)[0-9/.-]+)",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
-    private static readonly Regex SyslogLoopbackClearedRegex = new Regex(
-        @"loopback.*?cleared.*?(?<port>(?:Fa|Gi|Te|Eth|Po|FastEthernet|GigabitEthernet|TenGigabitEthernet)[0-9/.-]+)",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    // Port table filter / sort, events log, poll freshness
+    private string _portFilterText = "";
+    private string _portFilterMode = "All";
+    private string _sortKey = "port";
+    private bool _sortDescending;
+    private DateTime? _lastUpdatedUtc;
+    private Timer? _ageTimer;
+    private const int MaxEvents = 300;
+    public static readonly TimeSpan StaleAfter = TimeSpan.FromSeconds(45);
+    public static IReadOnlyList<string> FilterModes { get; } = new[] { "All", "Up", "Down", "Faults", "Admin down" };
 
     private static readonly Regex SwitchMacRegex = new Regex(
         @"(?:Base\s+ethernet\s+MAC\s+Address|Switch/Stack\s+Mac\s+Address|System\s+MAC\s+Address)\s*:?\s*(?<mac>[0-9a-fA-F]{2}[:\-][0-9a-fA-F]{2}[:\-][0-9a-fA-F]{2}[:\-][0-9a-fA-F]{2}[:\-][0-9a-fA-F]{2}[:\-][0-9a-fA-F]{2}|[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}|[0-9a-fA-F]{12}|[0-9a-fA-F.:-]+)",
@@ -57,17 +60,26 @@ public class MainViewModel : ViewModelBase
     private string _cachedVersionOutput = "";
     private readonly HashSet<string> _unsupportedCommands = new();
 
-    private readonly StringBuilder _rawConsoleLog = new();
-    private string _consoleLog = "";
-    private string _pendingCleanedLog = "";
-    private readonly object _consoleUpdateLock = new();
-    private bool _isUpdateScheduled = false;
+    // Only one fetch/export may talk to the console at a time; extra requests are coalesced.
+    private readonly SemaphoreSlim _fetchGate = new(1, 1);
+    private volatile bool _refetchPending;
+    private bool _pagingDisabled;
+    private string? _workingNeighborCommand;
+    private DateTime _lastTerminalInputUtc = DateTime.MinValue;
+    private static readonly TimeSpan PollPauseAfterTyping = TimeSpan.FromSeconds(3);
 
-    public string ConsoleLog
-    {
-        get => _consoleLog;
-        set => SetProperty(ref _consoleLog, value);
-    }
+    /// <summary>The screen the terminal tab draws. Fed with everything the switch sends, except the app's own hidden polls.</summary>
+    public TerminalEmulator Terminal { get; } = new();
+
+    // Terminal input is held back while the app itself is talking to the switch, so keystrokes never land in a poll
+    private readonly object _inputLock = new();
+    private readonly StringBuilder _queuedInput = new();
+    private bool _consoleBusy;
+    private CancellationTokenSource? _idleRefreshCts;
+    private DateTime _lastTerminalDataUtc = DateTime.MinValue;
+    private static readonly Regex CleanPromptRegex = new(@"^[^\s()]+[#>]$", RegexOptions.Compiled);
+    private string _pollingNote = "";
+    private bool _showPollsInTerminal;
 
     private SwitchProfile _selectedSwitchProfile = SwitchProfiles.Cisco;
     public SwitchProfile SelectedSwitchProfile
@@ -77,6 +89,8 @@ public class MainViewModel : ViewModelBase
         {
             if (SetProperty(ref _selectedSwitchProfile, value))
             {
+                RebuildExportItems();
+                NotifyPortActions();
                 // Swap parser when profile changes
                 _portParser = value?.VendorName switch
                 {
@@ -89,9 +103,10 @@ public class MainViewModel : ViewModelBase
 
     public List<SwitchProfile> AvailableSwitchProfiles { get; }
 
-    public MainViewModel()
+    public MainViewModel(IFileDialogService? fileDialogs = null, ISwitchConnectionService? consoleService = null)
     {
-        _consoleService = new SerialConsoleService();
+        _fileDialogs = fileDialogs;
+        _consoleService = consoleService ?? new SerialConsoleService();
         _portParser = new PortParser();
         AvailableSwitchProfiles = SwitchProfiles.All;
         SelectedSwitchProfile = SwitchProfiles.Cisco;
@@ -104,6 +119,10 @@ public class MainViewModel : ViewModelBase
         SubmitCredentialCommand = new RelayCommand(async () => await SubmitCredentialAsync());
         RefreshCommand = new RelayCommand(async () => await FetchSwitchDataAsync());
         SelectPortCommand = new RelayCommand(param => SelectedPort = param as PortInfo);
+        ClearVlanFilterCommand = new RelayCommand(() => { ActiveVlanFilter = null; SelectedVlan = null; });
+        SortCommand = new RelayCommand(param => { if (param is string k) SortBy(k); });
+        ClearConsoleCommand = new RelayCommand(ClearConsole);
+        ClearEventsCommand = new RelayCommand(() => Events.Clear());
         ExportCommand = new RelayCommand(async () => await ExportConfigAsync());
         SelectProfileCommand = new RelayCommand(param =>
         {
@@ -116,7 +135,8 @@ public class MainViewModel : ViewModelBase
         });
 
         _consoleService.DataReceived += OnDataReceived;
-        _consoleService.CommandSent += OnCommandSent;
+
+        InitializeShell();
 
         // DetectPorts is deferred until profile selection
     }
@@ -165,14 +185,30 @@ public class MainViewModel : ViewModelBase
     public PortInfo? SelectedPort
     {
         get => _selectedPort;
-        set => SetProperty(ref _selectedPort, value);
+        set
+        {
+            var previous = _selectedPort;
+            if (SetProperty(ref _selectedPort, value))
+                OnSelectedPortChanged(previous, value);
+        }
     }
 
     // UI States
     public bool IsConnected
     {
         get => _isConnected;
-        set => SetProperty(ref _isConnected, value);
+        set
+        {
+            if (SetProperty(ref _isConnected, value))
+            {
+                OnPropertyChanged(nameof(ConnectionSummary));
+                OnPropertyChanged(nameof(ConnectionState));
+                OnPropertyChanged(nameof(LastUpdatedText));
+                OnPropertyChanged(nameof(IsStale));
+                OnPropertyChanged(nameof(ConnectButtonText));
+                NotifyPortActions();
+            }
+        }
     }
 
     public bool AnyPortConnected
@@ -190,14 +226,32 @@ public class MainViewModel : ViewModelBase
     public bool IsLoginRequired
     {
         get => _isLoginRequired;
-        set => SetProperty(ref _isLoginRequired, value);
+        set
+        {
+            if (SetProperty(ref _isLoginRequired, value))
+            {
+                OnPropertyChanged(nameof(IsCredentialPromptVisible));
+                OnPropertyChanged(nameof(CredentialPromptLabel));
+            }
+        }
     }
 
     public bool IsPasswordRequired
     {
         get => _isPasswordRequired;
-        set => SetProperty(ref _isPasswordRequired, value);
+        set
+        {
+            if (SetProperty(ref _isPasswordRequired, value))
+            {
+                OnPropertyChanged(nameof(IsCredentialPromptVisible));
+                OnPropertyChanged(nameof(CredentialPromptLabel));
+            }
+        }
     }
+
+    public bool IsCredentialPromptVisible => IsLoginRequired || IsPasswordRequired;
+
+    public string CredentialPromptLabel => IsPasswordRequired ? "Password:" : IsLoginRequired ? "Username:" : "Enter Input:";
 
     public string CredentialInput
     {
@@ -206,6 +260,231 @@ public class MainViewModel : ViewModelBase
     }
 
     public ObservableCollection<PortInfo> Ports { get; }
+
+    /// <summary>What the port table shows: <see cref="Ports"/> after filter and sort.</summary>
+    public ObservableCollection<PortInfo> FilteredPorts { get; } = new();
+
+    public ObservableCollection<EventEntry> Events { get; } = new();
+
+    /// <summary>VLANs known from the switch (names) plus any id seen on a port, for the VLANs tab.</summary>
+    public ObservableCollection<VlanInfo> Vlans { get; } = new();
+
+    private VlanInfo? _selectedVlan;
+    public VlanInfo? SelectedVlan
+    {
+        get => _selectedVlan;
+        set
+        {
+            if (SetProperty(ref _selectedVlan, value) && value != null)
+            {
+                ActiveVlanFilter = value;       // pick a VLAN to see its ports in the table
+                CurrentPage = "Ports";
+            }
+        }
+    }
+
+    private VlanInfo? _activeVlanFilter;
+
+    /// <summary>VLAN the table is currently limited to (exact id match), or null.</summary>
+    public VlanInfo? ActiveVlanFilter
+    {
+        get => _activeVlanFilter;
+        set { if (SetProperty(ref _activeVlanFilter, value)) RefreshFilteredPorts(); }
+    }
+
+    public ICommand ClearVlanFilterCommand { get; private set; } = null!;
+
+    private Dictionary<string, string> _vlanNames = new();
+    private bool _vlanFetched;
+    private int _pollsSinceVlan;
+    private const int VlanRefreshEveryPolls = 8;
+
+    public string PortFilterText
+    {
+        get => _portFilterText;
+        set { if (SetProperty(ref _portFilterText, value ?? "")) RefreshFilteredPorts(); }
+    }
+
+    public string PortFilterMode
+    {
+        get => _portFilterMode;
+        set { if (SetProperty(ref _portFilterMode, value ?? "All")) RefreshFilteredPorts(); }
+    }
+
+    public ICommand SortCommand { get; private set; } = null!;
+    public ICommand ClearConsoleCommand { get; private set; } = null!;
+    public ICommand ClearEventsCommand { get; private set; } = null!;
+
+    public string PortHeader => Header("port", "Port");
+    public string NameHeader => Header("name", "Description");
+    public string VlanHeader => Header("vlan", "VLAN");
+    public string SpeedHeader => Header("speed", "Speed");
+    public string StatusHeader => Header("status", "State");
+
+    private string Header(string key, string label) =>
+        _sortKey != key ? label : label + (_sortDescending ? " ▼" : " ▲");
+
+    public string PortCountsText
+    {
+        get
+        {
+            if (Ports.Count == 0) return "";
+            int up = Ports.Count(p => p.IsUp);
+            int down = Ports.Count(p => p.IsDown);
+            int disabled = Ports.Count(p => p.VisualState == "disabled");
+            int fault = Ports.Count(p => p.IsFault);
+            string text = $"{Ports.Count} ports   {up} up   {down} down";
+            if (disabled > 0) text += $"   {disabled} admin down";
+            if (fault > 0) text += $"   {fault} fault";
+            return text;
+        }
+    }
+
+    public bool HasFaults => Ports.Any(p => p.IsFault);
+
+    public string ShownCountText => FilteredPorts.Count == Ports.Count
+        ? ""
+        : $"{FilteredPorts.Count}/{Ports.Count}";
+
+    public string ConnectionSummary => IsConnected
+        ? $"{SelectedComPort.Replace("/dev/", "")} {BaudRate} 8N1"
+        : "";
+
+    public string ConnectionState => IsConnected ? "Connected" : "Not connected";
+
+    public string HostnameDisplay => string.IsNullOrEmpty(_switchHostname) ? "" : _switchHostname;
+
+    public string LastUpdatedText
+    {
+        get
+        {
+            if (_lastUpdatedUtc is not { } t) return "";
+            return "Polled " + t.ToLocalTime().ToString("HH:mm:ss");
+        }
+    }
+
+    public bool IsStale => IsConnected && _lastUpdatedUtc is { } t && DateTime.UtcNow - t > StaleAfter;
+
+    private void AddEvent(string text, EventSeverity severity = EventSeverity.Info)
+    {
+        var entry = new EventEntry(DateTime.Now, text, severity);
+        UiDispatcher.Post(() =>
+        {
+            Events.Insert(0, entry);
+            while (Events.Count > MaxEvents) Events.RemoveAt(Events.Count - 1);
+        });
+    }
+
+    /// <summary>Rebuilds the table rows from <see cref="Ports"/>; call after any change to ports, filter or sort.</summary>
+    public void RefreshFilteredPorts()
+    {
+        IEnumerable<PortInfo> q = Ports;
+
+        q = _portFilterMode switch
+        {
+            "Up" => q.Where(p => p.IsUp),
+            "Down" => q.Where(p => p.IsDown),
+            "Faults" => q.Where(p => p.IsFault),
+            "Admin down" => q.Where(p => p.VisualState == "disabled"),
+            _ => q
+        };
+
+        if (_activeVlanFilter != null)
+            q = q.Where(p => p.Vlan == _activeVlanFilter.Id && !p.IsTrunk);
+
+        string text = _portFilterText.Trim();
+        if (text.Length > 0)
+        {
+            q = q.Where(p =>
+                p.PortName.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+                p.Description.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+                p.Vlan.Equals(text, StringComparison.OrdinalIgnoreCase) ||
+                p.VlanName.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+                p.MacAddresses.Any(m => MacMatches(m, text)));
+        }
+
+        if (_sortKey != "port")
+        {
+            Func<PortInfo, object> key = _sortKey switch
+            {
+                "name" => p => p.Description.ToLowerInvariant(),
+                "vlan" => p => int.TryParse(p.Vlan, out int v) ? v : int.MaxValue,
+                "speed" => p => p.IsUp ? SpeedMbps(p.Speed) : -1,
+                "status" => p => p.StateText,
+                _ => p => 0
+            };
+            q = _sortDescending ? q.OrderByDescending(key) : q.OrderBy(key);
+        }
+        else
+        {
+            // Table default is natural port order (Gi1/0/2 before Gi1/0/10); the faceplate keeps its odd/even layout.
+            q = _sortDescending
+                ? q.OrderByDescending(p => p.PortName, NaturalComparer.Instance)
+                : q.OrderBy(p => p.PortName, NaturalComparer.Instance);
+        }
+
+        var rows = q.ToList();
+        var selected = SelectedPort;
+
+        if (!FilteredPorts.SequenceEqual(rows))
+        {
+            FilteredPorts.Clear();
+            foreach (var r in rows) FilteredPorts.Add(r);
+        }
+
+        if (selected != null && SelectedPort != selected)
+            SelectedPort = selected;
+
+        OnPropertyChanged(nameof(PortCountsText));
+        OnPropertyChanged(nameof(HasFaults));
+        OnPropertyChanged(nameof(ShownCountText));
+    }
+
+    private static int SpeedMbps(string speed)
+    {
+        string f = PortInfo.FormatSpeed(speed);
+        if (f.EndsWith("G") && double.TryParse(f.TrimEnd('G'), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double g)) return (int)(g * 1000);
+        if (f.EndsWith("M") && int.TryParse(f.TrimEnd('M'), out int m)) return m;
+        return 0;
+    }
+
+    /// <summary>Matches a typed fragment against a MAC regardless of separator style (aa:bb, aabb., aa-bb).</summary>
+    private static bool MacMatches(string mac, string text)
+    {
+        static string Strip(string s) => new string(s.Where(Uri.IsHexDigit).ToArray());
+        string needle = Strip(text);
+        return needle.Length >= 2 && Strip(mac).Contains(needle, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void SortBy(string key)
+    {
+        if (_sortKey == key) _sortDescending = !_sortDescending;
+        else { _sortKey = key; _sortDescending = false; }
+        OnPropertyChanged(nameof(PortHeader));
+        OnPropertyChanged(nameof(NameHeader));
+        OnPropertyChanged(nameof(VlanHeader));
+        OnPropertyChanged(nameof(SpeedHeader));
+        OnPropertyChanged(nameof(StatusHeader));
+        RefreshFilteredPorts();
+    }
+
+    private void ClearConsole()
+    {
+        // Keep the prompt line, so the app still knows the console is idle and can keep refreshing
+        string prompt = Terminal.CurrentLineText();
+        Terminal.Clear();
+        Terminal.Feed(prompt);
+    }
+
+    private void StartAgeTimer()
+    {
+        _ageTimer ??= new Timer(_ => UiDispatcher.Post(() =>
+        {
+            OnPropertyChanged(nameof(LastUpdatedText));
+            OnPropertyChanged(nameof(IsStale));
+        }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+    }
 
     public ICommand DetectPortsCommand { get; }
     public ICommand ConnectCommand { get; }
@@ -266,15 +545,15 @@ public class MainViewModel : ViewModelBase
         _switchHostname = "";
         _cachedVersionOutput = "";
         _unsupportedCommands.Clear();
+        _vlanNames = new();
+        _vlanFetched = false;
+        _pagingDisabled = false;
+        _workingNeighborCommand = null;
 
-        lock (_rawConsoleLog)
-        {
-            _rawConsoleLog.Clear();
-            ConsoleLog = "";
-        }
+        Terminal.Clear();
 
         IsLoading = true;
-        StatusMessage = $"Connecting to {SelectedComPort} at {BaudRate} baud...";
+        StatusMessage = $"Connecting to {SelectedComPort}…";
 
         try
         {
@@ -348,7 +627,10 @@ public class MainViewModel : ViewModelBase
 
             _promptRetries = 0;
             IsConnected = true;
-            StatusMessage = "Connected successfully. Fetching switch configuration...";
+            OnPropertyChanged(nameof(HostnameDisplay));
+            AddEvent($"Console connected: {SelectedComPort} @ {BaudRate}" +
+                     (string.IsNullOrEmpty(_switchHostname) ? "" : $", host {_switchHostname}"));
+            StatusMessage = "Reading switch…";
             Task.Run(async () => await FetchSwitchDataAsync());
             StartPolling();
         }
@@ -361,11 +643,11 @@ public class MainViewModel : ViewModelBase
                 {
                     string enableOutput = await _consoleService.ExecuteCommandAsync(
                         _selectedSwitchProfile.EnableCommand);
-                    App.Current?.Dispatcher?.Invoke(() => AnalyzePrompt(enableOutput));
+                    UiDispatcher.Invoke(() => AnalyzePrompt(enableOutput));
                 }
                 catch (Exception ex)
                 {
-                    App.Current?.Dispatcher?.Invoke(() => StatusMessage = $"Connection lost: {ex.Message}");
+                    UiDispatcher.Invoke(() => StatusMessage = $"Connection lost: {ex.Message}");
                 }
             });
         }
@@ -386,11 +668,11 @@ public class MainViewModel : ViewModelBase
                 {
                     await Task.Delay(1000);
                     string newOutput = await _consoleService.ExecuteCommandAsync("");
-                    App.Current?.Dispatcher?.Invoke(() => AnalyzePrompt(newOutput));
+                    UiDispatcher.Invoke(() => AnalyzePrompt(newOutput));
                 }
                 catch (Exception ex)
                 {
-                    App.Current?.Dispatcher?.Invoke(() => StatusMessage = $"Connection lost: {ex.Message}");
+                    UiDispatcher.Invoke(() => StatusMessage = $"Connection lost: {ex.Message}");
                 }
             });
         }
@@ -400,172 +682,193 @@ public class MainViewModel : ViewModelBase
     {
         if (!isSilent)
         {
-            lock (_rawConsoleLog)
-            {
-                _rawConsoleLog.Append(data);
-                if (_rawConsoleLog.Length > 20000)
-                {
-                    _rawConsoleLog.Remove(0, _rawConsoleLog.Length - 15000);
-                }
-                string cleaned = TerminalHelper.CleanOutput(_rawConsoleLog.ToString());
-
-                bool shouldUpdateImmediately = data.Contains('\r') || data.Contains('\n') || data.Contains('#') || data.Contains('>');
-
-                lock (_consoleUpdateLock)
-                {
-                    _pendingCleanedLog = cleaned;
-                    if (shouldUpdateImmediately)
-                    {
-                        App.Current?.Dispatcher?.BeginInvoke(new Action(() =>
-                        {
-                            lock (_consoleUpdateLock)
-                            {
-                                ConsoleLog = _pendingCleanedLog;
-                                _isUpdateScheduled = false;
-                            }
-                        }));
-                    }
-                    else if (!_isUpdateScheduled)
-                    {
-                        _isUpdateScheduled = true;
-                        Task.Run(async () =>
-                        {
-                            await Task.Delay(100);
-                            App.Current?.Dispatcher?.BeginInvoke(new Action(() =>
-                            {
-                                lock (_consoleUpdateLock)
-                                {
-                                    ConsoleLog = _pendingCleanedLog;
-                                    _isUpdateScheduled = false;
-                                }
-                            }));
-                        });
-                    }
-                }
-            }
+            _lastTerminalDataUtc = DateTime.UtcNow;
+            Terminal.Feed(data);
         }
 
-        // Real-time local state updates based on Syslog messages (instant visual feedback!)
-        var match = SyslogLinkRegex.Match(data);
-        if (match.Success)
+        // Real-time local state updates from syslog messages (instant visual feedback)
+        var events = _syslog.Feed(data, out bool linkActivity);
+        foreach (var syslogEvent in events)
         {
-            string rawPort = match.Groups["port"].Value;
-            string state = match.Groups["state"].Value.ToLowerInvariant();
-            string normalized = _portParser.NormalizePortName(rawPort);
-
-            App.Current?.Dispatcher?.BeginInvoke(new Action(() =>
-            {
-                var portInfo = Ports.FirstOrDefault(p => _portParser.NormalizePortName(p.PortName).Equals(normalized, StringComparison.OrdinalIgnoreCase));
-                if (portInfo != null)
-                {
-                    if (state == "down")
-                    {
-                        portInfo.Status = "notconnect";
-                        portInfo.MacAddresses = new List<string>();
-                        portInfo.IsLoopback = false;
-                    }
-                    else if (state == "up")
-                    {
-                        portInfo.Status = "connected";
-                    }
-
-                    // Re-calculate the global AnyPortConnected status immediately
-                    AnyPortConnected = Ports.Any(p =>
-                        p.Status.Equals("connected", StringComparison.OrdinalIgnoreCase) ||
-                        p.HasMacAddress);
-                }
-            }));
+            var captured = syslogEvent;
+            UiDispatcher.Post(() => ApplySyslogEvent(captured));
         }
 
-        // Loopback detection syslog updates
-        var loopbackDetectMatch = SyslogLoopbackDetectedRegex.Match(data);
-        if (loopbackDetectMatch.Success)
-        {
-            string rawPort = loopbackDetectMatch.Groups["port"].Value;
-            string normalized = _portParser.NormalizePortName(rawPort);
-            App.Current?.Dispatcher?.BeginInvoke(new Action(() =>
-            {
-                var portInfo = Ports.FirstOrDefault(p => _portParser.NormalizePortName(p.PortName).Equals(normalized, StringComparison.OrdinalIgnoreCase));
-                if (portInfo != null)
-                {
-                    portInfo.IsLoopback = true;
-                }
-            }));
-        }
-
-        var loopbackClearMatch = SyslogLoopbackClearedRegex.Match(data);
-        if (loopbackClearMatch.Success)
-        {
-            string rawPort = loopbackClearMatch.Groups["port"].Value;
-            string normalized = _portParser.NormalizePortName(rawPort);
-            App.Current?.Dispatcher?.BeginInvoke(new Action(() =>
-            {
-                var portInfo = Ports.FirstOrDefault(p => _portParser.NormalizePortName(p.PortName).Equals(normalized, StringComparison.OrdinalIgnoreCase));
-                if (portInfo != null)
-                {
-                    portInfo.IsLoopback = false;
-                }
-            }));
-        }
-
-        // Asynchronous link change trigger (full fetch sync after stabilization)
-        if (IsConnected && !IsLoading)
-        {
-            if (data.Contains("%LINK-") || data.Contains("%LINEPROTO-"))
-            {
-                // Delay 1.5 seconds to allow the switch console output to settle down completely
-                Task.Run(async () =>
-                {
-                    await Task.Delay(1500);
-                    await FetchSwitchDataAsync();
-                });
-            }
-        }
+        // A link change also triggers a full re-sync once the switch console output has settled
+        if (linkActivity && IsConnected && !IsLoading)
+            RefreshWhenConsoleIdle(1500);
     }
 
-    private void OnCommandSent(string command)
+    private PortInfo? FindPort(string rawPortName)
     {
-        lock (_rawConsoleLog)
-        {
-            _rawConsoleLog.Append(command);
-            if (_rawConsoleLog.Length > 20000)
-            {
-                _rawConsoleLog.Remove(0, _rawConsoleLog.Length - 15000);
-            }
-            string cleaned = TerminalHelper.CleanOutput(_rawConsoleLog.ToString());
-
-            lock (_consoleUpdateLock)
-            {
-                _pendingCleanedLog = cleaned;
-                App.Current?.Dispatcher?.BeginInvoke(new Action(() =>
-                {
-                    lock (_consoleUpdateLock)
-                    {
-                        ConsoleLog = _pendingCleanedLog;
-                    }
-                }));
-            }
-        }
+        string normalized = _portParser.NormalizePortName(rawPortName);
+        return Ports.FirstOrDefault(p =>
+            _portParser.NormalizePortName(p.PortName).Equals(normalized, StringComparison.OrdinalIgnoreCase));
     }
 
+    private void ApplySyslogEvent(SyslogEvent syslogEvent)
+    {
+        var port = FindPort(syslogEvent.Port);
+        if (port == null)
+            return;
+
+        switch (syslogEvent.Kind)
+        {
+            case SyslogEventKind.LinkDown:
+                AddEvent($"{port.PortName} link down", EventSeverity.Warning);
+                port.Status = "notconnect";
+                port.MacAddresses = new List<string>();
+                port.IsLoopback = false;
+                break;
+            case SyslogEventKind.LinkUp:
+                AddEvent($"{port.PortName} link up");
+                port.Status = "connected";
+                break;
+            case SyslogEventKind.LoopbackDetected:
+                AddEvent($"{port.PortName} loopback detected", EventSeverity.Fault);
+                port.IsLoopback = true;
+                break;
+            case SyslogEventKind.LoopbackCleared:
+                AddEvent($"{port.PortName} loopback cleared");
+                port.IsLoopback = false;
+                break;
+        }
+
+        RefreshFilteredPorts();
+
+        AnyPortConnected = Ports.Any(p =>
+            p.Status.Equals("connected", StringComparison.OrdinalIgnoreCase) || p.HasMacAddress);
+    }
+
+    /// <summary>True when the cursor sits on an empty exec prompt, e.g. "Switch#". Not true mid-command, in config mode or inside a pager.</summary>
+    public bool IsAtCleanPrompt => CleanPromptRegex.IsMatch(Terminal.CurrentLineText().Trim());
+
+    /// <summary>Sends what the user typed or pasted in the terminal to the switch.</summary>
     public void SendTerminalInput(string text)
     {
-        if (_consoleService.IsConnected)
+        if (string.IsNullOrEmpty(text) || !_consoleService.IsConnected)
+            return;
+
+        _lastTerminalInputUtc = DateTime.UtcNow;
+
+        lock (_inputLock)
         {
-            _consoleService.SendRaw(text);
+            if (_consoleBusy)
+                _queuedInput.Append(text);
+            else
+                _consoleService.SendRaw(text);
+        }
+
+        // After a command has run, bring the port map back in line with what the switch now says
+        if (text.Contains('\r') || text.Contains('\n'))
+            RefreshWhenConsoleIdle(2000);
+    }
+
+    private void SetConsoleBusy(bool busy)
+    {
+        lock (_inputLock)
+        {
+            _consoleBusy = busy;
+            if (!busy && _queuedInput.Length > 0)
+            {
+                string queued = _queuedInput.ToString();
+                _queuedInput.Clear();
+                if (_consoleService.IsConnected)
+                    _consoleService.SendRaw(queued);
+            }
         }
     }
 
+    /// <summary>Waits until the console is idle at a clean prompt, then re-reads the switch. The latest request wins.</summary>
+    private void RefreshWhenConsoleIdle(int initialDelayMs)
+    {
+        _idleRefreshCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _idleRefreshCts = cts;
+
+        Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(initialDelayMs, cts.Token);
+                for (int i = 0; i < 60 && !cts.IsCancellationRequested; i++)
+                {
+                    bool quiet = DateTime.UtcNow - _lastTerminalInputUtc > TimeSpan.FromSeconds(2) &&
+                                 DateTime.UtcNow - _lastTerminalDataUtc > TimeSpan.FromMilliseconds(800);
+                    if (quiet && IsAtCleanPrompt && IsConnected)
+                    {
+                        await FetchSwitchDataAsync();
+                        return;
+                    }
+                    await Task.Delay(500, cts.Token);
+                }
+            }
+            catch (OperationCanceledException) { }
+        });
+    }
+
+    public string PollingNote
+    {
+        get => _pollingNote;
+        private set => SetProperty(ref _pollingNote, value);
+    }
+
+    /// <summary>Debug aid: show the app's own show-commands in the terminal instead of running them hidden.</summary>
+    public bool ShowPollsInTerminal
+    {
+        get => _showPollsInTerminal;
+        set => SetProperty(ref _showPollsInTerminal, value);
+    }
+
+    private bool PollSilent => !_showPollsInTerminal;
+
+    private void HandleConsoleLost()
+    {
+        UiDispatcher.Invoke(() =>
+        {
+            IsConnected = false;
+            AnyPortConnected = false;
+            StopPolling();
+            AddEvent("Console disconnected", EventSeverity.Warning);
+            StatusMessage = "Console disconnected";
+        });
+    }
+
+    /// <summary>
+    /// Runs a fetch unless one is already in flight. A manual refresh or link event that arrives mid-fetch
+    /// is remembered and re-run once afterwards, so the map never ends up stale; background polls are just skipped.
+    /// </summary>
     private async Task FetchSwitchDataAsync(bool isBackgroundPoll = false)
+    {
+        if (!await _fetchGate.WaitAsync(0))
+        {
+            if (!isBackgroundPoll)
+                _refetchPending = true;
+            return;
+        }
+
+        SetConsoleBusy(true);
+        try
+        {
+            do
+            {
+                _refetchPending = false;
+                await FetchSwitchDataCoreAsync(isBackgroundPoll);
+            }
+            while (_refetchPending && _consoleService.IsConnected);
+        }
+        finally
+        {
+            SetConsoleBusy(false);
+            _fetchGate.Release();
+        }
+    }
+
+    private async Task FetchSwitchDataCoreAsync(bool isBackgroundPoll)
     {
         if (!_consoleService.IsConnected)
         {
-            App.Current?.Dispatcher?.Invoke(() =>
-            {
-                IsConnected = false;
-                AnyPortConnected = false;
-                StopPolling();
-            });
+            HandleConsoleLost();
             return;
         }
 
@@ -574,16 +877,19 @@ public class MainViewModel : ViewModelBase
 
         try
         {
-            // 1. Get status
-            // Note: In console we need to deal with pagination (terminal length 0)
-            await _consoleService.ExecuteCommandAsync(_selectedSwitchProfile.DisablePagingCommand);
+            // Paging only needs turning off once per console session
+            if (!_pagingDisabled)
+            {
+                await _consoleService.ExecuteCommandAsync(_selectedSwitchProfile.DisablePagingCommand, silent: PollSilent);
+                _pagingDisabled = true;
+            }
 
             // Retrieve base MAC address of the switch if not already cached
             if (string.IsNullOrEmpty(_switchBaseMac))
             {
                 StatusMessage = "Retrieving base MAC address...";
                 string macCmd = _selectedSwitchProfile.VendorName == "Dell" ? "show system" : _selectedSwitchProfile.ShowVersionCommand;
-                string output = await _consoleService.ExecuteCommandAsync(macCmd);
+                string output = await _consoleService.ExecuteCommandAsync(macCmd, silent: PollSilent);
                 if (_selectedSwitchProfile.VendorName != "Dell")
                 {
                     _cachedVersionOutput = output;
@@ -599,7 +905,7 @@ public class MainViewModel : ViewModelBase
                 if (string.IsNullOrEmpty(_switchBaseMac))
                 {
                     StatusMessage = "Retrieving MAC from Spanning Tree...";
-                    string stpOutput = await _consoleService.ExecuteCommandAsync("show spanning-tree");
+                    string stpOutput = await _consoleService.ExecuteCommandAsync("show spanning-tree", silent: PollSilent);
 
                     // Match "Address <MAC>" or "Bridge Address <MAC>" or similar
                     var stpMatch = Regex.Match(stpOutput, @"(?:Address|Bridge\s+Address)\s*:?\s*(?<mac>[0-9a-fA-F]{2}[:\-][0-9a-fA-F]{2}[:\-][0-9a-fA-F]{2}[:\-][0-9a-fA-F]{2}[:\-][0-9a-fA-F]{2}[:\-][0-9a-fA-F]{2}|[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}|[0-9a-fA-F.:-]+)", RegexOptions.IgnoreCase);
@@ -611,30 +917,33 @@ public class MainViewModel : ViewModelBase
             }
 
             StatusMessage = "Fetching interface status...";
-            string statusOutput = await _consoleService.ExecuteCommandAsync(_selectedSwitchProfile.ShowStatusCommand);
+            string statusOutput = await _consoleService.ExecuteCommandAsync(_selectedSwitchProfile.ShowStatusCommand, silent: PollSilent);
 
             StatusMessage = "Fetching MAC address table...";
-            string macOutput = await _consoleService.ExecuteCommandAsync(_selectedSwitchProfile.ShowMacTableCommand);
+            string macOutput = await _consoleService.ExecuteCommandAsync(_selectedSwitchProfile.ShowMacTableCommand, silent: PollSilent);
 
             if (macOutput.Contains("Invalid input") || string.IsNullOrWhiteSpace(macOutput))
             {
                 StatusMessage = "Retrying MAC Address Table fallback command...";
-                macOutput = await _consoleService.ExecuteCommandAsync(_selectedSwitchProfile.ShowMacTableFallbackCommand);
+                macOutput = await _consoleService.ExecuteCommandAsync(_selectedSwitchProfile.ShowMacTableFallbackCommand, silent: PollSilent);
             }
 
 
+
+            await RefreshVlanNamesAsync(isBackgroundPoll);
 
             var parsedPorts = _portParser.ParseStatus(statusOutput);
             var parsedMacs = _portParser.ParseMacAddresses(macOutput);
 
             if (parsedPorts.Count == 0)
             {
-                App.Current?.Dispatcher?.Invoke(() =>
+                UiDispatcher.Invoke(() =>
                 {
                     StatusMessage = "No interfaces found. Check connection or user privileges.";
                     if (!isBackgroundPoll)
                     {
                         Ports.Clear();
+                        RebuildFaceplate();
                     }
                 });
                 return;
@@ -642,7 +951,7 @@ public class MainViewModel : ViewModelBase
 
             if (isBackgroundPoll && Ports.Count > 0 && parsedPorts.Count < Ports.Count)
             {
-                App.Current?.Dispatcher?.Invoke(() =>
+                UiDispatcher.Invoke(() =>
                 {
                     StatusMessage = "Received incomplete port list. Preserving current visual map.";
                 });
@@ -650,81 +959,13 @@ public class MainViewModel : ViewModelBase
             }
 
             StatusMessage = "Checking for loopback ports...";
-            string cdpOutput = "";
-            if (!string.IsNullOrEmpty(_selectedSwitchProfile.ShowNeighborCommand))
-            {
-                string cmdToRun = _selectedSwitchProfile.ShowNeighborCommand;
-                var fallbacks = new List<string>();
-
-                if (cmdToRun.Contains("lldp", StringComparison.OrdinalIgnoreCase))
-                {
-                    fallbacks.Add("show lldp neighbors");
-                    fallbacks.Add("show cdp neighbors detail");
-                    fallbacks.Add("show cdp neighbors");
-                }
-                else if (cmdToRun.Contains("cdp", StringComparison.OrdinalIgnoreCase))
-                {
-                    fallbacks.Add("show cdp neighbors");
-                    fallbacks.Add("show lldp neighbors detail");
-                    fallbacks.Add("show lldp neighbors");
-                }
-
-                try
-                {
-                    cdpOutput = await _consoleService.ExecuteCommandAsync(cmdToRun);
-                    if (IsErrorResponse(cdpOutput))
-                    {
-                        foreach (var fallbackCmd in fallbacks)
-                        {
-                            StatusMessage = $"Neighbor command failed. Trying fallback: {fallbackCmd}...";
-                            string fallbackOutput = await _consoleService.ExecuteCommandAsync(fallbackCmd);
-                            if (!IsErrorResponse(fallbackOutput))
-                            {
-                                cdpOutput = fallbackOutput;
-                                break;
-                            }
-                        }
-                    }
-                }
-                catch
-                {
-                    // Ignore errors and try fallbacks if the execution threw
-                    foreach (var fallbackCmd in fallbacks)
-                    {
-                        try
-                        {
-                            StatusMessage = $"Trying fallback command: {fallbackCmd}...";
-                            string fallbackOutput = await _consoleService.ExecuteCommandAsync(fallbackCmd);
-                            if (!IsErrorResponse(fallbackOutput))
-                            {
-                                cdpOutput = fallbackOutput;
-                                break;
-                            }
-                        }
-                        catch { }
-                    }
-                }
-            }
+            string cdpOutput = await GetNeighborOutputAsync();
             var loopbackPorts = _portParser.ParseCdpLoopbackPorts(cdpOutput, _switchHostname, _switchBaseMac);
-
-            // Determine dynamically what counts as an uplink in the current switch context
-            bool hasFaPorts = parsedPorts.Any(p => p.PortName.StartsWith("Fa", StringComparison.OrdinalIgnoreCase) || p.PortName.StartsWith("Fast", StringComparison.OrdinalIgnoreCase));
 
             // Merge MACs
             foreach (var port in parsedPorts)
             {
-                if (port.PortName.StartsWith("Te", StringComparison.OrdinalIgnoreCase) || port.PortName.StartsWith("Ten", StringComparison.OrdinalIgnoreCase))
-                {
-                    port.IsUplink = true;
-                }
-                else if (port.PortName.StartsWith("Gi", StringComparison.OrdinalIgnoreCase) || port.PortName.StartsWith("Giga", StringComparison.OrdinalIgnoreCase))
-                {
-                    port.IsUplink = hasFaPorts;
-                }
-                else
-                {
-                    port.IsUplink = false;
-                }
+                port.VlanName = _vlanNames.TryGetValue(port.Vlan, out var vlanName) ? vlanName : "";
 
                 string normalizedPortName = _portParser.NormalizePortName(port.PortName);
                 var matchedMacs = parsedMacs
@@ -755,7 +996,7 @@ public class MainViewModel : ViewModelBase
                 p.Status.Equals("connected", StringComparison.OrdinalIgnoreCase) ||
                 p.HasMacAddress);
 
-            App.Current?.Dispatcher?.Invoke(() =>
+            UiDispatcher.Invoke(() =>
             {
                 AnyPortConnected = anyConnected;
 
@@ -776,9 +1017,18 @@ public class MainViewModel : ViewModelBase
 
                         if (existingPort.PortName.Equals(newPort.PortName, StringComparison.OrdinalIgnoreCase))
                         {
+                            if (existingPort.StateText != newPort.StateText)
+                            {
+                                var severity = newPort.IsFault ? EventSeverity.Fault
+                                    : existingPort.IsUp && !newPort.IsUp ? EventSeverity.Warning
+                                    : EventSeverity.Info;
+                                AddEvent($"{newPort.PortName} {existingPort.StateText} → {newPort.StateText}", severity);
+                            }
+
                             existingPort.Status = newPort.Status;
                             existingPort.Description = newPort.Description;
                             existingPort.Vlan = newPort.Vlan;
+                            existingPort.VlanName = newPort.VlanName;
                             existingPort.Duplex = newPort.Duplex;
                             existingPort.Speed = newPort.Speed;
                             existingPort.Type = newPort.Type;
@@ -807,13 +1057,25 @@ public class MainViewModel : ViewModelBase
                 {
                     SelectedPort = Ports[0];
                 }
+
+                _lastUpdatedUtc = DateTime.UtcNow;
+                RebuildFaceplate();
+                RebuildVlanList();
+                RefreshFilteredPorts();
+                OnPropertyChanged(nameof(LastUpdatedText));
+                OnPropertyChanged(nameof(IsStale));
+                OnPropertyChanged(nameof(HostnameDisplay));
+                StartAgeTimer();
             });
 
-            StatusMessage = $"Success. Loaded {parsedPorts.Count} ports and {parsedMacs.Count} MACs at {DateTime.Now:HH:mm:ss}.";
+            StatusMessage = "";
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error fetching data: {ex.Message}";
+            if (_consoleService.IsConnected)
+                StatusMessage = $"Error fetching data: {ex.Message}";
+            else
+                HandleConsoleLost();
         }
         finally
         {
@@ -821,18 +1083,103 @@ public class MainViewModel : ViewModelBase
         }
     }
 
-    private bool IsErrorResponse(string output)
+    /// <summary>
+    /// VLAN names rarely change, so they are read on the first fetch, on a manual refresh, and every few polls.
+    /// A switch that rejects the command just leaves the ids unnamed.
+    /// </summary>
+    private async Task RefreshVlanNamesAsync(bool isBackgroundPoll)
     {
-        if (string.IsNullOrWhiteSpace(output))
-            return true;
+        string command = _selectedSwitchProfile.ShowVlanCommand;
+        if (string.IsNullOrEmpty(command)) return;
 
-        string trimmed = output.Trim();
-        return trimmed.Contains("Invalid input", StringComparison.OrdinalIgnoreCase) ||
-               trimmed.Contains("Invalid parameter", StringComparison.OrdinalIgnoreCase) ||
-               trimmed.Contains("invalid command", StringComparison.OrdinalIgnoreCase) ||
-               trimmed.Contains("Unrecognized command", StringComparison.OrdinalIgnoreCase) ||
-               trimmed.Contains("parameter error", StringComparison.OrdinalIgnoreCase) ||
-               trimmed.Contains("% ", StringComparison.OrdinalIgnoreCase);
+        bool due = !_vlanFetched || !isBackgroundPoll || ++_pollsSinceVlan >= VlanRefreshEveryPolls;
+        if (!due) return;
+
+        StatusMessage = "Reading VLAN names...";
+        string output = await _consoleService.ExecuteCommandAsync(command, silent: PollSilent);
+        _vlanFetched = true;
+        _pollsSinceVlan = 0;
+
+        if (CliOutput.IsErrorResponse(output)) return;
+
+        var names = _portParser.ParseVlanNames(output);
+        if (names.Count > 0)
+            _vlanNames = names;
+    }
+
+    private void RebuildVlanList()
+    {
+        var counts = Ports
+            .Where(p => !p.IsTrunk && !string.IsNullOrWhiteSpace(p.Vlan) && int.TryParse(p.Vlan, out _))
+            .GroupBy(p => p.Vlan)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var ids = new HashSet<string>(_vlanNames.Keys);
+        ids.UnionWith(counts.Keys);
+
+        var rows = ids
+            .OrderBy(id => int.Parse(id))
+            .Select(id => new VlanInfo(id, _vlanNames.GetValueOrDefault(id, ""), counts.GetValueOrDefault(id),
+                string.Join(", ", Ports.Where(p => !p.IsTrunk && p.Vlan == id)
+                    .OrderBy(p => p.PortName, NaturalComparer.Instance)
+                    .Select(p => Faceplate.Count > 1 ? p.ShortPortName : p.FaceLabel))))
+            .ToList();
+
+        if (Vlans.SequenceEqual(rows)) return;
+
+        string? keep = SelectedVlan?.Id;
+        Vlans.Clear();
+        foreach (var r in rows) Vlans.Add(r);
+        if (keep != null)
+            _selectedVlan = rows.FirstOrDefault(r => r.Id == keep);
+        OnPropertyChanged(nameof(SelectedVlan));
+    }
+
+    /// <summary>
+    /// Runs the profile's neighbor command, falling back to the LLDP/CDP variants if the switch rejects it.
+    /// The first command that works is remembered so later polls don't retry the failing ones.
+    /// </summary>
+    private async Task<string> GetNeighborOutputAsync()
+    {
+        string primary = _selectedSwitchProfile.ShowNeighborCommand;
+        if (string.IsNullOrEmpty(primary))
+            return "";
+
+        var candidates = new List<string>();
+        if (_workingNeighborCommand != null)
+            candidates.Add(_workingNeighborCommand);
+        candidates.Add(primary);
+        if (primary.Contains("lldp", StringComparison.OrdinalIgnoreCase))
+            candidates.AddRange(new[] { "show lldp neighbors", "show cdp neighbors detail", "show cdp neighbors" });
+        else if (primary.Contains("cdp", StringComparison.OrdinalIgnoreCase))
+            candidates.AddRange(new[] { "show cdp neighbors", "show lldp neighbors detail", "show lldp neighbors" });
+
+        bool first = true;
+        foreach (var cmd in candidates.Distinct())
+        {
+            try
+            {
+                if (!first)
+                    StatusMessage = $"Neighbor command failed. Trying fallback: {cmd}...";
+                first = false;
+
+                string output = await _consoleService.ExecuteCommandAsync(cmd, silent: PollSilent);
+                if (!CliOutput.IsErrorResponse(output))
+                {
+                    _workingNeighborCommand = cmd;
+                    return output;
+                }
+
+                if (cmd == _workingNeighborCommand)
+                    _workingNeighborCommand = null;
+            }
+            catch when (_consoleService.IsConnected)
+            {
+                // Try the next candidate
+            }
+        }
+
+        return "";
     }
 
     /// <summary>
@@ -908,9 +1255,20 @@ public class MainViewModel : ViewModelBase
                     // Delay 15 seconds (minimizes background switch CPU load)
                     await Task.Delay(15000, token);
 
+                    bool userTyping = DateTime.UtcNow - _lastTerminalInputUtc < PollPauseAfterTyping;
                     if (IsConnected && !IsLoading)
                     {
-                        await FetchSwitchDataAsync(isBackgroundPoll: true);
+                        // Only talk to the switch when the terminal is sitting at a clean exec prompt; otherwise our
+                        // show-commands would land in the user's half-typed line, config mode or a running command.
+                        if (userTyping || !IsAtCleanPrompt)
+                        {
+                            PollingNote = "Auto-refresh paused";
+                        }
+                        else
+                        {
+                            PollingNote = "";
+                            await FetchSwitchDataAsync(isBackgroundPoll: true);
+                        }
                     }
                 }
                 catch (TaskCanceledException)
@@ -925,24 +1283,13 @@ public class MainViewModel : ViewModelBase
         }, token);
     }
 
-    private string NormalizeMac(string mac)
+    public void Dispose()
     {
-        if (string.IsNullOrEmpty(mac)) return "";
-        return new string(mac.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
-    }
-
-    private bool IsSwitchOwnedMac(string learnedMac, string baseMac)
-    {
-        string normLearned = NormalizeMac(learnedMac);
-        string normBase = NormalizeMac(baseMac);
-        if (string.IsNullOrEmpty(normLearned) || string.IsNullOrEmpty(normBase)) return false;
-
-        // Check if the learned MAC starts with the same prefix block (first 10 hex characters)
-        if (normLearned.Length >= 10 && normBase.Length >= 10)
-        {
-            return normLearned.Substring(0, 10).Equals(normBase.Substring(0, 10), StringComparison.OrdinalIgnoreCase);
-        }
-        return normLearned.Equals(normBase, StringComparison.OrdinalIgnoreCase);
+        StopPolling();
+        _ageTimer?.Dispose();
+        _idleRefreshCts?.Cancel();
+        _consoleService.DataReceived -= OnDataReceived;
+        (_consoleService as IDisposable)?.Dispose();
     }
 
     private void StopPolling()
@@ -962,28 +1309,44 @@ public class MainViewModel : ViewModelBase
 
         DateTime exportTime = DateTime.Now;
 
-        var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+        if (_fileDialogs == null)
         {
-            Filter = "Text Files (*.txt)|*.txt|JSON Files (*.json)|*.json|All Files (*.*)|*.*",
-            FileName = $"Switch_Export_{exportTime:yyyyMMdd_HHmmss}.txt",
-            Title = "Save Switch Details & Configuration"
-        };
+            StatusMessage = "Cannot export: no file dialog available.";
+            return;
+        }
 
-        if (saveFileDialog.ShowDialog() == true)
+        var selectedCommands = ExportItems.Where(i => i.IsSelected).ToDictionary(i => i.Title, i => i.Command);
+        bool includePorts = IncludePortTable;
+        if (selectedCommands.Count == 0 && !includePorts)
+        {
+            StatusMessage = "Nothing selected to export";
+            return;
+        }
+
+        string? chosenPath = await _fileDialogs.PickSaveFileAsync(
+            "Export",
+            $"Switch_Export_{exportTime:yyyyMMdd_HHmmss}.{(ExportAsJson ? "json" : "txt")}");
+
+        if (!string.IsNullOrEmpty(chosenPath))
         {
             IsLoading = true;
             StatusMessage = "Preparing to export switch diagnostics...";
 
-            string filePath = saveFileDialog.FileName;
+            string filePath = chosenPath;
             bool isJson = filePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
 
             // Snapshot Ports on the dispatcher thread before starting background task
             List<PortInfo> portSnapshot = new List<PortInfo>();
-            App.Current?.Dispatcher?.Invoke(() => portSnapshot = Ports.ToList());
+            UiDispatcher.Invoke(() => portSnapshot = includePorts ? Ports.ToList() : new List<PortInfo>());
 
             // Run the entire export process inside a background Task to keep UI thread fully responsive
             _ = Task.Run(async () =>
             {
+                // Hold the console exclusively so background polls can't interleave with the export
+                await _fetchGate.WaitAsync();
+                SetConsoleBusy(true);
+                try
+                {
                 // Ensure paging is disabled first
                 try
                 {
@@ -994,7 +1357,7 @@ public class MainViewModel : ViewModelBase
                     // Ignore or log error
                 }
 
-                var commands = _selectedSwitchProfile.ExportCommands;
+                var commands = selectedCommands;
 
                 var commandResults = new Dictionary<string, string>();
 
@@ -1009,7 +1372,7 @@ public class MainViewModel : ViewModelBase
                         continue;
                     }
 
-                    App.Current?.Dispatcher?.Invoke(() => StatusMessage = $"Exporting: Fetching {title}...");
+                    UiDispatcher.Invoke(() => StatusMessage = $"Exporting: Fetching {title}...");
                     try
                     {
                         string result = "";
@@ -1117,6 +1480,8 @@ public class MainViewModel : ViewModelBase
                         sb.AppendLine($"Switch Base MAC: {_switchBaseMac}");
                         sb.AppendLine("----------------------------------------------------------------------");
                         sb.AppendLine();
+                        if (portSnapshot.Count > 0)
+                        {
                         sb.AppendLine("PORT STATUS SUMMARY");
                         sb.AppendLine("-------------------");
                         sb.AppendLine(string.Format("{0,-12} | {1,-12} | {2,-6} | {3,-10} | {4,-10} | {5,-20} | {6}",
@@ -1136,6 +1501,7 @@ public class MainViewModel : ViewModelBase
                                 port.Description));
                         }
                         sb.AppendLine();
+                        }
 
                         foreach (var kvp in commandResults)
                         {
@@ -1149,17 +1515,23 @@ public class MainViewModel : ViewModelBase
                         await System.IO.File.WriteAllTextAsync(filePath, sb.ToString());
                     }
 
-                    App.Current?.Dispatcher?.Invoke(() =>
-                        StatusMessage = $"Successfully exported switch configuration to: {System.IO.Path.GetFileName(filePath)}");
+                    UiDispatcher.Invoke(() =>
+                        StatusMessage = $"Exported {System.IO.Path.GetFileName(filePath)}");
                 }
                 catch (Exception ex)
                 {
-                    App.Current?.Dispatcher?.Invoke(() =>
+                    UiDispatcher.Invoke(() =>
                         StatusMessage = $"Export failed to write file: {ex.Message}");
                 }
                 finally
                 {
-                    App.Current?.Dispatcher?.Invoke(() => IsLoading = false);
+                    UiDispatcher.Invoke(() => IsLoading = false);
+                }
+                }
+                finally
+                {
+                    SetConsoleBusy(false);
+                    _fetchGate.Release();
                 }
             });
         }
